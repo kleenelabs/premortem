@@ -1,0 +1,17 @@
+{
+  "_comment": "Endpoints live here, never in logic. See `status` and `source` per entry. Re-verify before relying on them.",
+  "devnet": {
+    "graphql": ["https://api.minascan.io/node/devnet/v1/graphql"],
+    "archive": ["https://api.minascan.io/archive/devnet/v1/graphql"],
+    "source": "URL appears in o1js 3.1.0 JSDoc (fetch.js) and the o1Labs deployment guide (docs.o1labs.org/o1js/zkapps/deployment).",
+    "status": "node: intermittent (3 of 4 probes OK on 2026-12-17, others time out). archive: no response in 3 probes.",
+    "networkId": "testnet"
+  },
+  "mainnet": {
+    "graphql": ["https://api.minascan.io/node/mainnet/v1/graphql"],
+    "archive": [],
+    "source": "UNCONFIRMED: derived from the documented devnet URL pattern, not found in official docs. Node answered a daemonStatus query (HTTP 200, 0.3s) on 2026-12-17.",
+    "status": "needs user confirmation before it is treated as official",
+    "networkId": "mainnet"
+  }
+}
