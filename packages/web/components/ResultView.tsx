@@ -241,7 +241,7 @@ function DiffSection({ result }: { result: SimulationResult }) {
         const shown = more[id] || rows.length <= 8 ? rows : rows.slice(0, 8);
         const money = (field: string, v: string | undefined) => (v === undefined ? '—' : field === 'balance' ? formatMina(v) : v);
         return (
-          <div className="box" style={{ overflow: 'hidden' }} key={id}>
+          <div className="box clip" style={{ overflow: 'hidden' }} key={id}>
             <div className="row" style={{ padding: '10px 12px', background: 'var(--sunken)' }}>
               <KeyChip publicKey={d.publicKey} copyId={`d-${id}`} copied={copied} onCopy={copy} />
               <span className="chip">{tokenLabel(d.tokenId)}</span>
@@ -361,7 +361,7 @@ function TreeSection({ s }: { s: ResultState }) {
         <h2 className="h2">Account updates</h2>
         <span className="muted" style={{ fontSize: 12 }}>fee payer + {s.rows.length} {s.rows.length === 1 ? 'update' : 'updates'}</span>
       </div>
-      <div className="box" style={{ overflow: 'clip' }}>
+      <div className="box clip" style={{ overflow: 'clip' }}>
         <div className="trow thead lab" style={{ borderTop: 0, position: 'sticky', top: 0, zIndex: 1, background: 'var(--surface)' }}>
           <span>Update</span><span>Public key</span><span>Token</span><span>Auth</span><span style={{ textAlign: 'right' }}>Balance</span><span>Status</span>
         </div>
@@ -382,7 +382,7 @@ function Transparency({ result, s }: { result: SimulationResult; s: ResultState 
   const [ba, setBa] = useState<Record<number, boolean>>({});
   const lim = result.limitations.length;
   return (
-    <section className="box" id="transparency" style={{ overflow: 'hidden', scrollMarginTop: 16 }}>
+    <section className="box clip" id="transparency" style={{ overflow: 'hidden', scrollMarginTop: 16 }}>
       <button
         type="button"
         style={{ width: '100%', minHeight: 48, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 14px', background: 'transparent', border: 0, color: 'var(--fg)', font: 'inherit', textAlign: 'left', cursor: 'pointer' }}
@@ -452,7 +452,7 @@ function Tabs({ result }: { result: SimulationResult }) {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
   return (
-    <section className="box" style={{ overflow: 'hidden' }}>
+    <section className="box clip" style={{ overflow: 'hidden' }}>
       <div className="row" style={{ padding: 8, justifyContent: 'space-between' }}>
         <div className="seg" role="tablist">
           {([['checks', 'Pre-flight checks'], ['raw', 'Raw result JSON']] as const).map(([id, label]) => (

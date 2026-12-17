@@ -165,7 +165,7 @@ export function InputView({
         </div>
       )}
 
-      <div className="box" style={{ overflow: 'hidden', ...(bad ? { borderColor: 'var(--fail)' } : null) }}>
+      <div className="box field clip" style={{ overflow: 'hidden', ...(bad ? { borderColor: 'var(--fail)' } : null) }}>
         <div className="row" style={{ justifyContent: 'space-between', padding: '10px 12px 10px 16px', borderBottom: '1px solid var(--border)' }}>
           <label htmlFor="tx" style={{ fontWeight: 500 }}>
             Transaction JSON <span className="muted" style={{ fontWeight: 400 }}>· paste or drop a .json file</span>
