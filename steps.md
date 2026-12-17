@@ -1,0 +1,202 @@
+# premortem: steps
+
+Source of truth for scope: `prd.md` (moves to `docs/PRD.md` in step 0.1). Working rules: `CLAUDE.md`.
+Legend: `[ ]` todo, `[x]` done. Phase 0 is detailed; later phases are outlines and get detailed after the spike decision.
+
+## Open items (need user input)
+
+- [ ] **S2 target account (blocked, devnet faucet returned broadcast-error twice; fund `B62qj5K7rxK2hLEnHCuigzxvCbGQhVvFtSwojr6RB3xb8qf44wHksLe` manually if S2 is revived):** does the user have a real devnet zkApp address to mirror? If not, deploy a small zkApp on devnet (needs devnet test MINA from the faucet).
+- [ ] **Network endpoints:** find mainnet/devnet GraphQL + archive URLs in official Mina / o1Labs docs. Ask the user if not found.
+- [ ] **npm names:** check whether `premortem` / `@premortem` are free; if not, pick another scope.
+- [ ] **Git:** who makes the first commit (repo has no commits yet).
+
+---
+
+## Phase 0: Spike (2-3 days)
+
+Goal: answer "does Approach A work?" Do not write UI. Do not build core yet.
+
+### 0.1 Scaffold
+- [x] pnpm workspace (`packages/core`, `packages/cli`, `packages/web` placeholders, `spikes/`)
+- [x] `.nvmrc` with Node `>=22.19.5` version, `engines` in root `package.json`
+- [x] strict `tsconfig`, vitest, `.gitignore`
+- [x] MIT `LICENSE`
+- [x] move `prd.md` -> `docs/PRD.md`
+- [x] fill the commands section in `CLAUDE.md`
+
+### 0.2 Install o1js and inspect the real API (about 30 min, do this first)
+- [x] install `o1js@3.1.0` exactly (no caret); record the real `engines` field
+- [x] read `local-blockchain.js`, `transaction-validation.js`, `errors.js`, `fetch.d.ts` under `node_modules/o1js/dist/node/lib/mina/v1/`
+- [x] **list every method the low-level `Ledger` object really exposes** (type definitions + bindings). The PRD lists only `create`, `addAccount`, `applyJsonTransaction`, `getAccount`. If a method exists that can write appState / permissions / VK directly, the seed transaction hack may not be needed. Note it in `SPIKE_RESULTS.md`.
+- [x] check each of the 7 PRD findings (PRD Technical Plan §2) against the source; write mismatches down
+- [x] confirm the 39 error codes (all present; 6+ more exist, see SPIKE_RESULTS) list against `errors.js`
+
+### 0.3 Network config
+- [~] `config/networks.json` written; mainnet URL unconfirmed, archive unreachable. `config` file with mainnet/devnet GraphQL + archive endpoints from official docs (no hardcoding in logic)
+
+### S1: does `applyJsonTransaction` verify signatures / proofs? (most important)
+- [x] script in `spikes/s1-*.ts`: seed-style tx with a fake signature, applied directly to `Ledger`, skipping the JS `verifyAccountUpdate` layer
+- [x] FAILED: OCaml verifies fee payer and account update signatures. success: it changes a hacked account's appState and permissions
+- [x] also test: wrong/missing signature, and what error comes back
+- [x] result decides A vs B (A as written is dead, see SPIKE_RESULTS) (risk R1)
+
+### S2: full mirroring of a real account
+- [ ] fetch a real devnet zkApp account with `fetchAccount` (appState, permissions, VK, etc.)
+- [ ] mirror it into a local `Ledger` (add account, then seed tx: loosen permissions, write fields, write real permissions last)
+- [ ] success: `getAccount` matches chain state, except nonce/actionState
+- [ ] record which fields could not be mirrored and why
+
+### S3: simulating real failing transactions
+- [ ] build txs on `LocalBlockchain` that deliberately fail: appState precondition, permission error, insufficient balance
+- [ ] run them on the mirrored ledger; success: expected error code comes back per account update
+- [ ] check how `Cancelled` shows up for the other account updates
+
+### S4: network state
+- [x] build `networkState` JSON from `fetchLastBlock` data (start from `defaultNetworkState`)
+- [x] success: `Protocol_state_precondition_unsatisfied` and `Valid_while_precondition_unsatisfied` trigger correctly
+
+### 0.9 Report and STOP
+- [x] write `spikes/SPIKE_RESULTS.md`: per spike result, problems, the 0.2 findings, and an A/B recommendation
+- [x] **stop and report to the user.** The A/B decision is made with the user's approval.
+- [ ] write the phase summary here, then detail Phase 1 based on the decision
+
+---
+
+## Phase 1: Core (about 2 weeks)
+
+Approach A' (key aliasing). Pipeline: `parse -> fetch -> alias -> mirror -> preflight -> apply -> explain -> diff`, entry `simulate(tx, opts)`.
+Design notes: `StateSource` is injectable (GraphQL in production, in-memory in tests). o1js has a global active instance, so `simulate()` calls are serialized with a mutex. Scenarios for tests are generated live on a proof-enabled `LocalBlockchain`; recorded JSON fixtures come with Phase 4.
+
+- [x] 1.0 Package scaffold: `packages/core` (`@premortem/core`), vitest config (serial, long timeouts)
+- [x] 1.1 `types.ts`: `SimulationResult`, `Failure`, `Normalization`, `PreflightCheck`, `AccountDiff`, `StateSource`
+- [x] 1.2 `parse.ts`: string/object input, shape validation, account collection, clear errors (F1)
+- [x] 1.3 `source.ts`: `StateSource`, `GraphqlSource` (config endpoints, fallbacks), `InMemorySource` (F2)
+- [x] 1.4 `alias.ts`: alias keys, JSON rewrite, map-back for output
+- [x] 1.5 `mirror.ts`: scratch `LocalBlockchain`, add accounts, seed fields then permissions, real network state (F3)
+- [x] 1.6 `preflight.ts`: fee payer nonce, account nonce, actionState, provedState, receiptChainHash; neutralize on the copy and report (F4)
+- [x] 1.7 `apply.ts`: rewrite, re-sign, apply, parse failure output into structured failures, group `Cancelled`
+- [x] 1.8 `explain/`: explainer per known code (39 PRD codes + 6 found in Phase 0 + pre-flight-only codes + unknown fallback) (F5)
+- [x] 1.9 `diff.ts`: before/after per account, alias mapped back (F6)
+- [x] 1.10 `index.ts`: `simulate()` + mutex, assumptions and limitations in the result
+- [x] 1.11 Tests: explainer coverage test, e2e scenarios (success, stale appState, nonce, permission, balance, network preconditions, missing fee payer)
+- [x] 1.12 Known gaps recorded: custom tokens (R5), accounts created by the tx, timing/delegate mapping edge cases
+- [x] 1.13 Phase 1 summary, then stop for review
+
+Accept: fixture tests green. **Met: 73 tests green (+5 live mainnet tests behind `PREMORTEM_NETWORK_TESTS=1`).**
+
+## Phase 2: CLI (3-4 days)
+
+`premortem check <file|-> --network <mainnet|devnet|url> [--json] [--verbose] [--no-color]`.
+Exit codes: `0` success, `1` the transaction would fail, `2` tool error **or no verdict** (bad input, network error, `unsupported`). A CI pipeline must never go green on "don't know".
+`--json` prints one versioned envelope for every outcome, including errors: `{ schemaVersion, status: success|failed|unsupported|error, exitCode, result|null, error|null }`.
+
+- [x] 2.0 Build setup: `development` export condition (tests and dev run from `src`), `tsc -b` build to `dist`, `bin/premortem.js`
+- [x] 2.1 Argument parsing, `--help`, `--version`, stdin (`-`), clear usage errors
+- [x] 2.2 Human output: verdict, failures (summary / expected / actual / likely cause / fix, `Cancelled` grouped), account update table, diff, normalizations, assumptions, limitations; no color when not a TTY or `NO_COLOR`
+- [x] 2.3 `--json` envelope (F7)
+- [x] 2.4 Exit codes (F7)
+- [x] 2.5 Tests: formatting, every exit code, stdin, real core through the CLI (failed and success), the built binary
+- [x] 2.6 GitHub Actions example, verified step by step locally
+- [x] 2.7 CLI README
+- [x] 2.8 Phase 2 summary, then stop for review
+
+Accept: CI example runs. **Met locally** (the workflow file is valid YAML and its simulate step was run through `examples/github-actions/run-locally.sh`); the workflow itself has not run on GitHub.
+
+## Phase 3: Web (1-1.5 weeks)
+
+Design: Claude Design canvas "Flatline" (light default, dark swaps the same tokens): verdict banner with the ECG trace, sidebar (call tree + problems), result column, right rail, 900 px breakpoint to mobile. Spec pages in the canvas: tokens, component inventory, interaction notes. Implementation: Next.js 16 App Router, React 19, TypeScript; the design's own CSS ported as-is (no Tailwind, the handoff note mentions a React + Tailwind package but it is not in the canvas, only the HTML prototype is).
+
+Decisions
+- Simulation runs **server side** in a route handler (`POST /api/simulate`); o1js and WASM never reach the browser. Response streams NDJSON (`stage` events, then `result` or `error`) so the "running" screen shows real stages. Nothing is logged or stored.
+- The client never imports `@premortem/core` at runtime (it pulls o1js); types only.
+- Nesting (`callDepth`), row details and the JSON snippet come from the submitted tx JSON, not from `SimulationResult` (as the interaction notes say).
+- **Custom GraphQL URL is an SSRF risk on a hosted server.** Off unless `PREMORTEM_ALLOW_CUSTOM_URL=1` (on in `next dev`); private, loopback and link-local addresses are blocked unless `PREMORTEM_ALLOW_PRIVATE_ENDPOINTS=1` (on in `next dev`).
+- Examples run on a small **built-in demo chain** (deterministic accounts, no proofs), labeled "demo chain", because the example transactions cannot exist on mainnet.
+
+- [ ] 3.0 Core: `onProgress` stage callback in `simulate()`
+- [ ] 3.1 Scaffold `packages/web` (Next 16, fonts, tokens/CSS ported, theme toggle without flash)
+- [ ] 3.2 Server: input validation + size cap, endpoint policy (SSRF), in-flight cap, NDJSON streaming, demo chain
+- [ ] 3.3 Client lib (pure, tested): tx validation messages, summary splitting, expected/actual split, account update detail, JSON snippet locator, trace builder, MINA formatting
+- [ ] 3.4 Components: TxInput, NetworkSelect, StageProgress, VerdictBanner (+trace), FailureCard, ExpectedActual, AccountUpdateTree/Row, chips, KeyChip, DiffTable, TransparencyPanel, ErrorState, Sidebar, Rail
+- [ ] 3.5 Behaviour from the interaction notes: failure ⇄ tree jump and flash, folding, keyboard shortcuts, focus and `aria-live`, reduced motion
+- [ ] 3.6 Screens: empty, invalid, running, failed (one / several), success, no verdict, network error, unexpected error; desktop and mobile; light and dark
+- [ ] 3.7 Tests: lib units, route handler (validation, policy, streaming, errors), build passes
+- [ ] 3.8 Run it for real and look at it (browser), against the demo chain and live mainnet
+- [ ] 3.9 Phase 3 summary, then stop for review
+
+Accept: demo with real devnet transactions. (Devnet: see open items. Live mainnet and the demo chain are what can be shown.)
+
+## Phase 4: Validation (3-4 days)
+Outline: test set from real mainnet txs, conformance report. Accept: 95%+ agreement.
+
+## Grant application
+Builder Grant: demo + repo + conformance report.
+
+## Phase 5: MCP (later, about 1 week)
+Outline: `simulate_transaction`, `explain_failure` tools. Accept: callable from Claude Code.
+
+## Phase 6: Load by tx hash (later)
+Outline: tx hash -> JSON via public archive/explorer API.
+
+---
+
+## Phase summaries
+### Phase 0 (2026-12-17)
+- Done: scaffold, o1js API inspection, endpoint config, S1, S4, `SPIKE_RESULTS.md`.
+- S1 result: the OCaml ledger verifies signatures. Approach A (fake-signature seed) does not work.
+- S2 on a real fetched account not done (devnet faucet errors, no mainnet zkApp found). S3 partly covered by the A' spike.
+- Follow-up spike A' key aliasing: PASSED (proofs not verified by apply, state mirrors faithfully, nonce preconditions need reported normalization). Approach A' adopted per the user's rule; B is not needed.
+- Left: confirm mainnet endpoint, update PRD error-code count (39 -> 45+) and appState size (8 -> 32), repeat S2 against a real fetched account, custom-token aliasing (R5).
+- Problems: devnet node flaky, archive unreachable, faucet `broadcast-error`, shell `ls` is aliased to a hanging `eza` (use `command ls`).
+
+### Phase 1 (2026-12-17)
+
+**Done.** `@premortem/core` with `simulate(tx, { network | source })`:
+`parse -> fetch -> alias -> mirror -> preflight -> apply -> explain -> diff`. 78 tests: 73 green by default, 5 live-mainnet tests (opt-in) also green.
+
+- **Verified end to end:** success with a proof account update; stale appState precondition (names field, expected, actual); stale fee payer nonce and stale account nonce precondition (pre-flight); unauthorized edit (permission explained, `Cancelled` grouped under the root failure); underfunded sender; network state out of range; `validWhile` out of range; missing fee payer; payments that create accounts (with and without the creation fee); input validation; overlapping calls. Live: a real mainnet payment from a real block-producer account matched the mirror exactly and the balance diff was exact.
+- **Explainers:** all 39 PRD codes + 6 found in Phase 0 + `Fee_payer_not_found`. Every code is exercised on a bare context (no crash, non-empty text); about 12 are also verified end to end, the rest only at that unit level.
+- **Honesty built in:** result carries `normalizations` (alias keys, fee payer nonce, neutralized preconditions, network state), `assumptions` (proofs, signatures, pre-flight checks) and `limitations`. The mirror is compared to the chain field by field after seeding and any mismatch is listed. Custom tokens return `unsupported`, never `success`. No throwaway key appears in any output (tested).
+- **Speed:** about 0.8 s against live mainnet, about 3 s on the test chain (includes creating the scratch ledger). Within the 5 s target.
+
+**New facts since Phase 0**
+- The ledger reports an underfunded sender (account update or fee payer) as `Overflow`, not `Source_insufficient_balance`. The `Overflow` explainer detects this and says so.
+- The net balance change of the account updates must equal minus the creation fees of the accounts the transaction creates (1 MINA each). A payment to a new address without `fundNewAccount` fails with `Invalid_fee_excess`.
+- `Bool` and `Field` both have `toBoolean()`; `UInt32` has no `toBigInt()`. Both tripped the generic converter in `util.ts`.
+- o1js `Actions` is not exported; use `Reducer.initialActionState`.
+- If the competing transaction comes from the same fee payer, a stale transaction fails with both `Incorrect_nonce` and the appState failure. That is correct, not a bug.
+
+**Known gaps (not done, on purpose or not reachable)**
+1. **Custom tokens (PRD R5):** reported as `unsupported`. Needs token id re-derivation for aliased owners, and creating token accounts in the mirror.
+2. **Real zkApp account from the chain:** only plain mainnet accounts were verified live. There was no real zkApp address (devnet faucet failed, none found on mainnet). The seed path for appState / permissions / VK is verified on a local proof-enabled chain only.
+3. **Not verified end to end:** timing (vesting), delegate to another account, `actionState` / `provedState` / `receiptChainHash` preconditions beyond the unit level, and about 25 less common codes.
+4. **Fixtures are generated at test time** from a local chain, not recorded JSON files. Recorded real-transaction fixtures belong to Phase 4.
+5. **Not checked:** fee payer `validUntil`, transaction size limits (segments / events / actions; o1js does not export that check).
+6. **Assumed:** account creation fee is the default 1 MINA, not fetched from the network. The receipt chain hash semantics (only compared when the nonce was not incremented earlier in the same transaction) are my reading of the protocol, unverified.
+7. **Labels** are `AU #n (key)`: the transaction JSON does not contain contract method names.
+
+**Left for the next phases:** Phase 2 CLI (`premortem check`, `--json`, exit codes 0/1/2; map `unsupported` and network errors to exit 2). Items 1-3 above before the Phase 4 conformance run.
+
+### Phase 2 (2026-12-17)
+
+**Done.** `@premortem/cli`, binary `premortem`: `premortem check <file|-> --network <mainnet|devnet|url> [--json] [--verbose] [--no-color]`, `--help`, `--version`.
+
+- **Exit codes:** 0 success, 1 would fail, 2 tool error **or no verdict**. `unsupported` (e.g. custom tokens) and network errors exit 2 so a pipeline never goes green on "don't know".
+- **`--json`:** one versioned envelope (`schemaVersion`, `status`, `exitCode`, `result`, `error`) for every outcome, errors included (on stdout, nothing on stderr in this mode).
+- **Human output:** verdict, each failure with summary / expected / actual / likely cause / fix, `Cancelled` grouped under the real failure, account update table, what would change, every normalization with how it was checked, assumptions, limitations. No color when piped or `NO_COLOR`.
+- **Build:** `pnpm build` (`tsc -b`) emits `packages/*/dist`. Packages expose a `development` export condition so tests and typechecking run on `src` without building; the binary runs on `dist`.
+- **Tests:** 43 CLI tests (formatting, every exit code, stdin, JSON envelope, color, the real core behind the CLI for success and a stale transaction, and the built binary run as a child process). Whole repo: 116 offline tests green.
+- **Verified live:** the built binary against mainnet with a real account: valid payment exits 0 with an exact balance diff, stale nonce exits 1, unreachable network exits 2 (text and JSON), bad stdin exits 2.
+- **CI:** `examples/github-actions/premortem.yml` (fails the job on 1 and on 2, writes the report to the job summary, uploads the JSON) and `run-locally.sh` that runs the same step locally.
+
+**Found and fixed on the way**
+- `InMemorySource` needed explicit return types for declaration output.
+- A bug in my first formatter deleted the `actual` line (a stray `pop()`); caught by reading the first real output, now covered by a test.
+- The ledger may bump `permissions.*.txnVersion` on an account it touches (seen on a real mainnet receiver). I cannot confirm the real chain does the same, so it is not hidden: the human report folds such fields into one dim line and `--verbose` and `--json` show them.
+
+**Not done / caveats**
+1. The GitHub workflow has not run on GitHub; only its simulate step was reproduced locally. The example builds premortem from the repo because the packages are not published to npm (and `premortem` / `@premortem` availability on npm is unchecked).
+2. `devnet` is flaky (Minascan node answered 3 of 4 probes earlier) so a devnet job can exit 2 on a network error. A retry option is not implemented.
+3. The optional "machine-readable result" step in the example runs the simulation a second time.
+4. Phase 1 gaps still apply: custom tokens, real zkApp account from the chain, timing/delegate end to end, fee payer `validUntil`, size limits.
+5. Version is `0.0.0` and the packages are private.
