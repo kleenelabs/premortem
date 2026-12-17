@@ -1,0 +1,191 @@
+import { initializeBindings } from 'o1js';
+import { AliasMap } from './alias.js';
+import { applyOnMirror } from './apply.js';
+import { computeDiff } from './diff.js';
+import { explainFailure } from './explain/index.js';
+import { RawFailure } from './failures.js';
+import { buildMirror } from './mirror.js';
+import { parseTransaction } from './parse.js';
+import { runPreflight } from './preflight.js';
+import { GraphqlSource, resolveEndpoints } from './source.js';
+import {
+  AccountUpdateReport,
+  ChainAccount,
+  DEFAULT_TOKEN_ID,
+  Failure,
+  PremortemError,
+  SimulationResult,
+  StateSource,
+} from './types.js';
+import { formatMina } from './util.js';
+
+export * from './types.js';
+export { parseTransaction } from './parse.js';
+export { GraphqlSource, InMemorySource, loadNetworks, resolveEndpoints } from './source.js';
+export { ALL_CODES, registeredCodes } from './explain/index.js';
+export { formatMina, shortKey } from './util.js';
+
+export interface SimulateOptions {
+  /** `mainnet`, `devnet`, a GraphQL URL, or explicit endpoints. Ignored when `source` is given. */
+  network?: string | { graphql: string[] };
+  /** Where chain state comes from. Defaults to GraphQL for `network`. */
+  source?: StateSource;
+  /** Called when a stage starts: `fetch` (accounts and network state), `mirror`, `apply`. */
+  onProgress?: (stage: SimulationStage) => void;
+}
+
+export type SimulationStage = 'fetch' | 'mirror' | 'apply';
+
+const ASSUMPTIONS = [
+  'Proofs are not verified; they are assumed valid.',
+  'Signatures are not verified; the transaction is re-signed with throwaway keys (every real key is replaced by one).',
+  'Nonce, actionState, provedState and receiptChainHash preconditions were checked by premortem itself (pre-flight), not by the ledger.',
+];
+
+// o1js has one global "active instance", so simulations must not overlap.
+let queue: Promise<unknown> = Promise.resolve();
+function serialized<T>(fn: () => Promise<T>): Promise<T> {
+  const run = queue.then(fn, fn);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+/** Run `fn` while no simulation runs. Use it for any code that touches o1js' global active instance. */
+export const exclusive = serialized;
+
+export function simulate(tx: string | object, opts: SimulateOptions = {}): Promise<SimulationResult> {
+  return serialized(() => simulateNow(tx, opts));
+}
+
+async function simulateNow(input: string | object, opts: SimulateOptions): Promise<SimulationResult> {
+  const t0 = Date.now();
+  await initializeBindings();
+
+  // F1
+  const parsed = parseTransaction(input);
+  const source = opts.source ?? (opts.network ? new GraphqlSource(resolveEndpoints(opts.network)) : undefined);
+  if (!source) throw new PremortemError('Give either `network` or `source`.', 'invalid-input');
+
+  // F2
+  opts.onProgress?.('fetch');
+  const [networkState, fetched] = await Promise.all([
+    source.getNetworkState(),
+    Promise.all(parsed.accounts.map(async (a) => [a, await source.getAccount(a.publicKey, a.tokenId)] as const)),
+  ]);
+  const accounts = new Map<string, ChainAccount>();
+  for (const [a, acct] of fetched) if (acct) accounts.set(`${a.publicKey}:${a.tokenId}`, acct);
+
+  const base = {
+    feePayer: { publicKey: parsed.json.feePayer.body.publicKey, fee: parsed.json.feePayer.body.fee, nonce: parsed.json.feePayer.body.nonce },
+    assumptions: ASSUMPTIONS,
+    meta: {
+      source: source.describe(),
+      blockchainLength: (networkState.blockchainLength as any).toString(),
+      globalSlotSinceGenesis: (networkState.globalSlotSinceGenesis as any).toString(),
+      o1js: '3.1.0',
+      durationMs: 0,
+    },
+  };
+  const reports = (status: (i: number) => AccountUpdateReport['status']): AccountUpdateReport[] =>
+    parsed.json.accountUpdates.map((au: any, i: number) => {
+      const k = au.body.authorizationKind;
+      const bc = BigInt(au.body.balanceChange.magnitude) * (au.body.balanceChange.sgn === 'Negative' ? -1n : 1n);
+      return {
+        index: i,
+        publicKey: au.body.publicKey,
+        tokenId: au.body.tokenId,
+        authorization: k.isProved ? 'proof' : k.isSigned ? 'signature' : 'none',
+        balanceChange: formatMina(bc),
+        status: status(i),
+      };
+    });
+  const finish = (r: Omit<SimulationResult, 'meta'>): SimulationResult => ({ ...r, meta: { ...base.meta, durationMs: Date.now() - t0 } });
+
+  // custom tokens: the mirror cannot represent them yet (PRD R5), so say so instead of guessing
+  if (parsed.customTokenIds.length > 0) {
+    return finish({
+      ...base,
+      status: 'unsupported',
+      failures: [],
+      accountUpdates: reports(() => 'not-run'),
+      diff: [],
+      preflight: [],
+      normalizations: [],
+      limitations: [`This transaction uses ${parsed.customTokenIds.length} custom token id(s). Custom tokens are not supported yet, so no verdict is given.`],
+    });
+  }
+
+  // F4
+  const pf = runPreflight(parsed.json, accounts);
+  const explainCtx = (raw: RawFailure) => ({
+    tx: parsed.json,
+    au: typeof raw.accountUpdate === 'number' ? parsed.json.accountUpdates[raw.accountUpdate] : undefined,
+    account:
+      raw.accountUpdate === 'fee-payer'
+        ? accounts.get(`${parsed.json.feePayer.body.publicKey}:${DEFAULT_TOKEN_ID}`)
+        : accounts.get(`${parsed.json.accountUpdates[raw.accountUpdate]?.body.publicKey}:${parsed.json.accountUpdates[raw.accountUpdate]?.body.tokenId}`),
+    network: networkState,
+    checks: pf.checks,
+    existing: new Set(accounts.keys()),
+  });
+  const explain = (raws: RawFailure[]): Failure[] => raws.map((r) => explainFailure(r, explainCtx(r)));
+
+  if (pf.feePayerMissing) {
+    return finish({
+      ...base,
+      status: 'failed',
+      failures: explain(pf.failures),
+      accountUpdates: reports(() => 'not-run'),
+      diff: [],
+      preflight: pf.checks,
+      normalizations: [],
+      limitations: ['The fee payer does not exist on this network, so the transaction was not applied to the ledger.'],
+    });
+  }
+
+  // F3: alias, mirror, apply
+  opts.onProgress?.('mirror');
+  const aliases = new AliasMap();
+  for (const a of parsed.accounts) aliases.ensure(a.publicKey);
+  const mirror = await buildMirror(accounts, aliases);
+  opts.onProgress?.('apply');
+  const applied = applyOnMirror(mirror, pf.neutralized, aliases, networkState, pf.nonceFixups);
+
+  const limitations = [...pf.limitations, ...mirror.mismatches.map((m) => `Mirror differs from chain: ${m}.`)];
+  if (applied.internalError) {
+    return finish({
+      ...base,
+      status: 'unsupported',
+      failures: explain(pf.failures),
+      accountUpdates: reports(() => 'not-run'),
+      diff: [],
+      preflight: pf.checks,
+      normalizations: [...pf.normalizations, ...applied.normalizations],
+      limitations: [...limitations, `The ledger failed in an unexpected way, so no verdict is given: ${applied.internalError}`],
+    });
+  }
+
+  const order = (r: Failure) => (r.accountUpdate === 'fee-payer' ? -1 : r.accountUpdate);
+  const failures = explain([...pf.failures, ...applied.failures]).sort((a, b) => order(a) - order(b));
+  const firstLedger = failures.find((f) => f.origin === 'ledger');
+  if (firstLedger) firstLedger.cancelledAccountUpdates = applied.cancelled;
+
+  const failedAus = new Set(failures.map((f) => f.accountUpdate));
+  const cancelled = new Set(applied.cancelled);
+  const ledgerFailed = applied.failures.length > 0;
+  const status = failures.length > 0 ? 'failed' : 'success';
+
+  // F6
+  const diff = status === 'success' ? computeDiff(parsed.accounts, accounts, mirror.baseline, aliases) : [];
+
+  return finish({
+    ...base,
+    status,
+    failures,
+    accountUpdates: reports((i) => (failedAus.has(i) ? 'failed' : cancelled.has(i) ? 'cancelled' : ledgerFailed ? 'not-run' : 'ok')),
+    diff,
+    preflight: pf.checks,
+    normalizations: [...pf.normalizations, ...applied.normalizations],
+    limitations,
+  });
+}
