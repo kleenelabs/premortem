@@ -63,6 +63,44 @@ describe('custom endpoints', () => {
   });
 });
 
+describe('transaction hashes', () => {
+  const HASH = '5Jtgz9cWhDpNxhZmYM7GgemmiaUsCRgYrpJVzSbUur7vdRnEa1Jm';
+  const found = { result: { status: 'failed', transaction: { hash: HASH, where: 'block', block: 1 } }, tx: '{"feePayer":{}}' };
+
+  it('looks the transaction up and sends the transaction JSON along with the result', async () => {
+    let asked: unknown;
+    const r = await handleSimulate(
+      post({ hash: HASH, network: { kind: 'mainnet' } }),
+      deps({ simulateByHash: async (h, o) => ((asked = [h, o.network]), found) })
+    );
+    const evs = await events(r);
+    expect(asked).toEqual([HASH, { graphql: expect.any(Array) }]);
+    expect(last(evs)).toEqual({ type: 'result', result: found.result, tx: found.tx });
+    expect(evs[0]).toEqual({ type: 'stage', stage: 'fetch' });
+  });
+  it('refuses a hash that is not one, and the demo chain, before doing anything', async () => {
+    expect((await handleSimulate(post({ hash: 'nope', network: { kind: 'mainnet' } }), deps())).status).toBe(400);
+    const demo = await handleSimulate(post({ hash: HASH, network: { kind: 'demo' } }), deps());
+    expect(demo.status).toBe(400);
+    expect(((await demo.json()) as { message: string }).message).toMatch(/no transaction hashes/);
+  });
+  it('reports "not found" with the reason', async () => {
+    const r = await handleSimulate(
+      post({ hash: HASH, network: { kind: 'mainnet' } }),
+      deps({
+        simulateByHash: async () => {
+          throw new PremortemError('not in the last 290 blocks', 'not-found');
+        },
+      })
+    );
+    expect(last(await events(r))).toMatchObject({ type: 'error', kind: 'not-found', message: 'not in the last 290 blocks' });
+  });
+  it('follows the same endpoint policy for custom networks', async () => {
+    const r = await handleSimulate(post({ hash: HASH, network: { kind: 'custom', url: 'https://example.com/graphql' } }), deps());
+    expect(r.status).toBe(403);
+  });
+});
+
 describe('streaming', () => {
   it('sends stages, then the result, as NDJSON', async () => {
     const r = await handleSimulate(

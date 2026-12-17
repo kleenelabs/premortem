@@ -16,6 +16,7 @@ const STAGES = ['Fetching accounts and network state', 'Mirroring state', 'Apply
 const VCLASS: Record<InputCheck['state'], [string, string]> = {
   empty: ['chip', 'Empty'],
   valid: ['chip t-ok', 'Valid'],
+  hash: ['chip t-ok', 'Hash'],
   bad: ['chip t-fail', 'Not valid JSON'],
   'not-zkapp': ['chip t-fail', 'Not a zkApp tx'],
 };
@@ -72,7 +73,7 @@ export function InputView({
   const area = useRef<HTMLTextAreaElement>(null);
   const [vClass, vLabel] = VCLASS[check.state];
   const bad = check.state === 'bad' || check.state === 'not-zkapp';
-  const disabled = check.state !== 'valid' || running || (network.kind === 'custom' && !/^https?:\/\//.test(network.url));
+  const disabled = (check.state !== 'valid' && check.state !== 'hash') || running || (network.kind === 'custom' && !/^https?:\/\//.test(network.url));
   const info = error ? describe(error, networkLabel) : null;
 
   const segs: { id: Network['kind']; label: string }[] = [
@@ -168,7 +169,7 @@ export function InputView({
       <div className="box field clip" style={{ overflow: 'hidden', ...(bad ? { borderColor: 'var(--fail)' } : null) }}>
         <div className="row" style={{ justifyContent: 'space-between', padding: '10px 12px 10px 16px', borderBottom: '1px solid var(--border)' }}>
           <label htmlFor="tx" style={{ fontWeight: 500 }}>
-            Transaction JSON <span className="muted" style={{ fontWeight: 400 }}>· paste or drop a .json file</span>
+            Transaction JSON <span className="muted" style={{ fontWeight: 400 }}>· paste it, drop a .json file, or paste a transaction hash</span>
           </label>
           <div className="row">
             {running && (

@@ -96,7 +96,8 @@ export function App() {
   }, []);
 
   const run = useCallback(async () => {
-    if (validateTx(text).state !== 'valid') return;
+    const kind = validateTx(text).state;
+    if (kind !== 'valid' && kind !== 'hash') return;
     const ctl = new AbortController();
     abort.current = ctl;
     const net = network;
@@ -104,11 +105,11 @@ export function App() {
     setPhase({ kind: 'running', stage: 0 });
     const fail = (e: RunError) => setPhase({ kind: 'input', error: e });
     let finished = false;
-    const onEvent = (ev: { type: string; stage?: keyof typeof STAGE_INDEX; result?: SimulationResult; kind?: string; message?: string; endpoints?: string[] }) => {
+    const onEvent = (ev: { type: string; stage?: keyof typeof STAGE_INDEX; result?: SimulationResult; tx?: string; kind?: string; message?: string; endpoints?: string[] }) => {
       if (ev.type === 'stage' && ev.stage) setPhase({ kind: 'running', stage: STAGE_INDEX[ev.stage] });
       else if (ev.type === 'result' && ev.result) {
         finished = true;
-        setPhase({ kind: 'result', result: ev.result, tx: JSON.parse(sent), network: net, runId: ++runCount.current });
+        setPhase({ kind: 'result', result: ev.result, tx: JSON.parse(ev.tx ?? sent), network: net, runId: ++runCount.current });
       } else if (ev.type === 'error') {
         finished = true;
         fail({ kind: ev.kind ?? 'internal', message: ev.message ?? 'Unknown error', endpoints: ev.endpoints });
@@ -118,7 +119,7 @@ export function App() {
       const res = await fetch('/api/simulate', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ tx: sent, network: wireNetwork(net) }),
+        body: JSON.stringify(kind === 'hash' ? { hash: sent.trim(), network: wireNetwork(net) } : { tx: sent, network: wireNetwork(net) }),
         signal: ctl.signal,
       });
       if (!res.body) throw new Error(`HTTP ${res.status}`);

@@ -1,5 +1,5 @@
-import { PremortemError, resolveEndpoints, simulate as coreSimulate } from '@premortem/core';
-import type { SimulateOptions, StateSource } from '@premortem/core';
+import { PremortemError, looksLikeHash, resolveEndpoints, simulate as coreSimulate, simulateByHash as coreSimulateByHash } from '@premortem/core';
+import type { SimulateOptions, SimulationResult, StateSource } from '@premortem/core';
 import type { Network } from '../format';
 import { checkCustomEndpoint, PolicyEnv } from './policy';
 
@@ -12,13 +12,14 @@ export const LIMITS = {
 
 export type WireEvent =
   | { type: 'stage'; stage: 'fetch' | 'mirror' | 'apply' }
-  | { type: 'result'; result: unknown }
+  | { type: 'result'; result: unknown; /** the transaction JSON, when the server loaded it by hash */ tx?: string }
   | { type: 'error'; kind: string; message: string; endpoints?: string[] };
 
 export interface HandlerDeps {
   env: PolicyEnv;
   getDemoSource: () => Promise<StateSource>;
   simulate?: (tx: string, opts: SimulateOptions) => Promise<unknown>;
+  simulateByHash?: (hash: string, opts: SimulateOptions & { network: NonNullable<SimulateOptions['network']> }) => Promise<{ result: SimulationResult | unknown; tx: string }>;
   /** for tests */
   resolve?: (host: string) => Promise<string[]>;
 }
@@ -41,22 +42,25 @@ function parseNetwork(x: unknown): Network | null {
 }
 
 /**
- * POST /api/simulate. Request: `{ tx: string, network: {kind:'mainnet'|'devnet'|'demo'} | {kind:'custom', url} }`.
+ * POST /api/simulate. Request: `{ tx: string | hash: string, network: {kind:'mainnet'|'devnet'|'demo'} | {kind:'custom', url} }`.
  * Response: NDJSON events (stage..., then result or error). Nothing about the transaction is logged or kept.
  */
 export async function handleSimulate(req: Request, deps: HandlerDeps): Promise<Response> {
   const text = await req.text();
   if (text.length > LIMITS.bodyBytes) return json(413, 'too-large', 'The transaction is too large (limit 1 MB).');
 
-  let body: { tx?: unknown; network?: unknown };
+  let body: { tx?: unknown; hash?: unknown; network?: unknown };
   try {
     body = JSON.parse(text);
   } catch {
     return json(400, 'usage', 'The request body is not JSON.');
   }
-  if (typeof body.tx !== 'string' || body.tx.trim() === '') return json(400, 'usage', 'Missing "tx": the transaction JSON as a string.');
+  const byHash = typeof body.hash === 'string';
+  if (byHash && !looksLikeHash(body.hash as string)) return json(400, 'usage', '"hash" does not look like a Mina transaction hash.');
+  if (!byHash && (typeof body.tx !== 'string' || body.tx.trim() === '')) return json(400, 'usage', 'Missing "tx": the transaction JSON as a string (or "hash").');
   const network = parseNetwork(body.network);
   if (!network) return json(400, 'usage', 'Missing or unknown "network".');
+  if (byHash && network.kind === 'demo') return json(400, 'usage', 'The demo chain has no transaction hashes. Use mainnet, devnet or a custom endpoint.');
 
   let endpoints: string[] = [];
   let source: StateSource | undefined;
@@ -78,6 +82,7 @@ export async function handleSimulate(req: Request, deps: HandlerDeps): Promise<R
   inFlight++;
 
   const run = deps.simulate ?? ((tx: string, o: SimulateOptions) => coreSimulate(tx, o));
+  const runByHash = deps.simulateByHash ?? ((h: string, o: SimulateOptions & { network: NonNullable<SimulateOptions['network']> }) => coreSimulateByHash(h, o));
   const enc = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -91,11 +96,20 @@ export async function handleSimulate(req: Request, deps: HandlerDeps): Promise<R
         }
       };
       try {
-        const result = await run(body.tx as string, {
-          ...(source ? { source } : { network: { graphql: endpoints } }),
-          onProgress: (stage) => send({ type: 'stage', stage }),
-        });
-        send({ type: 'result', result });
+        if (byHash) {
+          send({ type: 'stage', stage: 'fetch' }); // looking the transaction up is part of fetching
+          const found = await runByHash((body.hash as string).trim(), {
+            network: { graphql: endpoints },
+            onProgress: (stage) => send({ type: 'stage', stage }),
+          });
+          send({ type: 'result', result: found.result, tx: found.tx });
+        } else {
+          const result = await run(body.tx as string, {
+            ...(source ? { source } : { network: { graphql: endpoints } }),
+            onProgress: (stage) => send({ type: 'stage', stage }),
+          });
+          send({ type: 'result', result });
+        }
       } catch (e) {
         if (e instanceof PremortemError) {
           send({ type: 'error', kind: e.kind, message: e.message, endpoints: e.kind === 'network' ? endpoints : undefined });

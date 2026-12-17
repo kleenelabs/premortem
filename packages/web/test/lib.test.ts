@@ -8,6 +8,8 @@ import { isShortValue, splitSummary, splitValue } from '../lib/summary';
 import { buildTrace, groupSteps } from '../lib/trace';
 import { ancestorsOf, buildRows, visibleRows } from '../lib/tree';
 import { validateTx } from '../lib/validate';
+import { HASH_PATTERN, looksLikeHash } from '../lib/hash';
+import { HASH_PATTERN as CORE_HASH_PATTERN } from '../../core/src/lookup';
 
 const K1 = 'B62qkAx7mNpR4vTqW9cLh2sYdE6uJfB3nZ8aGtV5rQwXoMiP1G82U';
 const K2 = 'B62qrSb4Jw8eKpN2xHqT6mVcR9yLfD3aGzU7nWtE5sXoQiMv1dWjH';
@@ -46,6 +48,23 @@ describe('validateTx (F1 in the browser)', () => {
     expect(validateTx('[]').state).toBe('not-zkapp');
     expect(validateTx('null').state).toBe('not-zkapp');
     expect(validateTx('42').state).toBe('not-zkapp');
+  });
+});
+
+describe('transaction hashes in the input', () => {
+  const HASH = '5Jtgz9cWhDpNxhZmYM7GgemmiaUsCRgYrpJVzSbUur7vdRnEa1Jm';
+  it('are recognised and say what will happen', () => {
+    const c = validateTx(`  ${HASH}\n`);
+    expect(c.state).toBe('hash');
+    expect(c.message).toMatch(/looked up on the selected network/);
+  });
+  it('are not confused with JSON, keys or text', () => {
+    expect(validateTx('B62qkAhMYM7NWh2M5MABFwpNoqgzoweHr3bv6srWM43bwQMh2pVG82U').state).toBe('bad');
+    expect(validateTx('5J').state).toBe('bad');
+    expect(looksLikeHash(HASH)).toBe(true);
+  });
+  it('use the same rule as the server (@premortem/core)', () => {
+    expect(HASH_PATTERN.source).toBe(CORE_HASH_PATTERN.source);
   });
 });
 

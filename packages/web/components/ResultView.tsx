@@ -72,6 +72,7 @@ function VerdictBanner({ result, network, s }: { result: SimulationResult; netwo
         )}
         <div className="mono muted" style={{ fontSize: 11, display: 'flex', flexWrap: 'wrap', gap: '2px 16px' }}>
           <span>{networkName(network)}</span>
+          {result.transaction && <span>{result.transaction.where === 'pool' ? 'pending in the pool' : `in block ${result.transaction.block}`}</span>}
           <span>block {result.meta.blockchainLength}</span>
           <span>slot {result.meta.globalSlotSinceGenesis}</span>
           <span>{result.meta.durationMs} ms</span>
@@ -515,6 +516,13 @@ export function ResultView({ result, tx, network, s }: { result: SimulationResul
   return (
     <div className="body">
       <VerdictBanner result={result} network={network} s={s} />
+
+      {result.transaction?.where === 'block' && (
+        <div className="box t-warn" role="note" style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '12px 14px', background: 'var(--warn-soft)', borderColor: 'var(--warn-line)', color: 'var(--warn)' }}>
+          <Icon d={ICON.warn} size={18} style={{ flex: 'none', marginTop: 1 }} />
+          <span style={{ textWrap: 'pretty' }}>{result.limitations[0]}</span>
+        </div>
+      )}
 
       {result.failures.map((f, i) => (
         <FailureCard key={i} f={f} i={i} total={result.failures.length} tx={tx} network={network} s={s} />

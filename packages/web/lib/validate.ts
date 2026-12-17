@@ -1,4 +1,6 @@
-export type InputState = 'empty' | 'valid' | 'bad' | 'not-zkapp';
+import { looksLikeHash } from './hash';
+
+export type InputState = 'empty' | 'valid' | 'hash' | 'bad' | 'not-zkapp';
 
 export interface InputCheck {
   state: InputState;
@@ -10,6 +12,9 @@ export interface InputCheck {
 /** What the input field is: nothing, not JSON, JSON that is not a zkApp tx, or a zkApp tx. */
 export function validateTx(text: string): InputCheck {
   if (!text.trim()) return { state: 'empty', message: 'Waiting for a transaction.' };
+  if (looksLikeHash(text)) {
+    return { state: 'hash', message: 'Transaction hash: it will be looked up on the selected network (pending pool, then the blocks the node still holds, about 14 hours).' };
+  }
   let j: unknown;
   try {
     j = JSON.parse(text);
