@@ -11,8 +11,9 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "build": "tsc -b packages/cli/tsconfig.build.json",
-    "premortem": "node packages/cli/bin/premortem.js"
+    "build": "tsc -b packages/cli/tsconfig.build.json packages/mcp/tsconfig.build.json",
+    "premortem": "node packages/cli/bin/premortem.js",
+    "premortem-mcp": "node packages/mcp/bin/premortem-mcp.js"
   },
   "dependencies": {
     "o1js": "3.1.0"
