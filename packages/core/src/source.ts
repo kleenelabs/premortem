@@ -29,7 +29,7 @@ export function resolveEndpoints(network: string | { graphql: string[] }): strin
   return cfg.graphql;
 }
 
-async function withEndpoints<T>(endpoints: string[], what: string, fn: (url: string) => Promise<T>): Promise<T> {
+export async function withEndpoints<T>(endpoints: string[], what: string, fn: (url: string) => Promise<T>): Promise<T> {
   const errors: string[] = [];
   for (const url of endpoints) {
     try {

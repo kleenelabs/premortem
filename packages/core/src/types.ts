@@ -115,6 +115,8 @@ export interface SimulationResult {
   assumptions: string[];
   /** Reasons the result may be incomplete (set when status is `unsupported`, or things were skipped). */
   limitations: string[];
+  /** Set when the transaction was loaded by its hash. */
+  transaction?: { hash: string; where: 'pool' | 'block'; block?: number; failedOnChain?: string[] };
   meta: {
     source: string;
     blockchainLength: string;
@@ -127,7 +129,7 @@ export interface SimulationResult {
 export class PremortemError extends Error {
   constructor(
     message: string,
-    public readonly kind: 'invalid-input' | 'network' | 'internal'
+    public readonly kind: 'invalid-input' | 'network' | 'not-found' | 'internal'
   ) {
     super(message);
     this.name = 'PremortemError';

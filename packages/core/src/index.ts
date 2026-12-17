@@ -5,6 +5,7 @@ import { computeDiff } from './diff.js';
 import { explainFailure } from './explain/index.js';
 import { RawFailure } from './failures.js';
 import { buildMirror } from './mirror.js';
+import { findTransaction } from './lookup.js';
 import { parseTransaction } from './parse.js';
 import { resolveTokenOwners } from './tokens.js';
 import { runPreflight } from './preflight.js';
@@ -23,6 +24,8 @@ import { formatMina } from './util.js';
 export * from './types.js';
 export { parseTransaction } from './parse.js';
 export { transactionFromGraphql } from './graphql.js';
+export { findTransaction, looksLikeHash, FRONTIER_BLOCKS } from './lookup.js';
+export type { FoundTransaction } from './lookup.js';
 export type { GraphqlZkappCommand } from './graphql.js';
 export { GraphqlSource, InMemorySource, loadNetworks, resolveEndpoints } from './source.js';
 export { ALL_CODES, registeredCodes } from './explain/index.js';
@@ -51,6 +54,22 @@ function serialized<T>(fn: () => Promise<T>): Promise<T> {
   const run = queue.then(fn, fn);
   queue = run.catch(() => undefined);
   return run;
+}
+
+/**
+ * Load a transaction by hash from the node(s) of `opts.network`, then simulate it. If it is already included
+ * in a block the result says so: the simulation then replays it against today's state.
+ */
+export async function simulateByHash(hash: string, opts: SimulateOptions & { network: NonNullable<SimulateOptions['network']> }): Promise<{ result: SimulationResult; tx: string }> {
+  const found = await findTransaction(hash, resolveEndpoints(opts.network));
+  const result = await simulate(found.tx, opts);
+  result.transaction = { hash: found.hash, where: found.where, block: found.block, failedOnChain: found.failedOnChain };
+  if (found.where === 'block') {
+    result.limitations.unshift(
+      `This transaction is already included in block ${found.block} and ${found.failedOnChain ? `failed there (${found.failedOnChain.join(', ')})` : 'succeeded there'}. premortem replays it against the chain state of now, so it fails for reasons that come from it having been applied (its nonce, preconditions on state it changed, expired validity windows). That is not what happened when it was sent.`
+    );
+  }
+  return { result, tx: found.tx };
 }
 
 /** Run `fn` while no simulation runs. Use it for any code that touches o1js' global active instance. */
