@@ -1,4 +1,5 @@
-import { PrivateKey } from 'o1js';
+import { PrivateKey, PublicKey, TokenId } from 'o1js';
+import { DEFAULT_TOKEN_ID } from './types.js';
 import { replaceInText, rewriteStrings } from './util.js';
 
 /**
@@ -9,6 +10,7 @@ export class AliasMap {
   private priv = new Map<string, PrivateKey>(); // real base58 -> alias private key
   private fwd = new Map<string, string>(); // real base58 -> alias base58
   private bwd = new Map<string, string>(); // alias base58 -> real base58
+  private owners = new Map<string, string>(); // real custom token id -> real owner key
 
   ensure(real: string): PrivateKey {
     let k = this.priv.get(real);
@@ -25,6 +27,28 @@ export class AliasMap {
   aliasOf(real: string): string {
     this.ensure(real);
     return this.fwd.get(real)!;
+  }
+
+  /**
+   * A custom token id is derived from its owner's key, so it changes with the alias: the alias token id is
+   * derived from the alias of the owner. (Tokens whose parent is not the default token are not supported.)
+   */
+  ensureToken(realToken: string, ownerReal: string): string {
+    const known = this.fwd.get(realToken);
+    if (known) return known;
+    const alias = TokenId.toBase58(TokenId.derive(PublicKey.fromBase58(this.aliasOf(ownerReal))));
+    this.fwd.set(realToken, alias);
+    this.bwd.set(alias, realToken);
+    this.owners.set(realToken, ownerReal);
+    return alias;
+  }
+
+  aliasTokenOf(real: string): string {
+    return real === DEFAULT_TOKEN_ID ? real : (this.fwd.get(real) ?? real);
+  }
+
+  ownerOf(realToken: string): string | undefined {
+    return this.owners.get(realToken);
   }
 
   keyOf(real: string): PrivateKey {

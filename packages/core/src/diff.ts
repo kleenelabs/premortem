@@ -1,7 +1,7 @@
-import { Mina, PublicKey } from 'o1js';
+import { Mina, PublicKey, TokenId } from 'o1js';
 import { AliasMap } from './alias.js';
 import { accountView } from './mirror.js';
-import { AccountDiff, ChainAccount, FieldChange } from './types.js';
+import { AccountDiff, ChainAccount, DEFAULT_TOKEN_ID, FieldChange } from './types.js';
 import { same } from './util.js';
 
 function flatten(prefix: string, v: any, out: Map<string, string | undefined>) {
@@ -39,7 +39,7 @@ export function computeDiff(
     const ref = `${t.publicKey}:${t.tokenId}`;
     let after: any;
     try {
-      after = Mina.getAccount(PublicKey.fromBase58(aliases.aliasOf(t.publicKey)));
+      after = Mina.getAccount(PublicKey.fromBase58(aliases.aliasOf(t.publicKey)), t.tokenId === DEFAULT_TOKEN_ID ? undefined : TokenId.fromBase58(aliases.aliasTokenOf(t.tokenId)));
     } catch {
       continue; // account does not exist after the transaction
     }

@@ -6,6 +6,7 @@ import { explainFailure } from './explain/index.js';
 import { RawFailure } from './failures.js';
 import { buildMirror } from './mirror.js';
 import { parseTransaction } from './parse.js';
+import { resolveTokenOwners } from './tokens.js';
 import { runPreflight } from './preflight.js';
 import { GraphqlSource, resolveEndpoints } from './source.js';
 import {
@@ -21,6 +22,8 @@ import { formatMina } from './util.js';
 
 export * from './types.js';
 export { parseTransaction } from './parse.js';
+export { transactionFromGraphql } from './graphql.js';
+export type { GraphqlZkappCommand } from './graphql.js';
 export { GraphqlSource, InMemorySource, loadNetworks, resolveEndpoints } from './source.js';
 export { ALL_CODES, registeredCodes } from './explain/index.js';
 export { formatMina, shortKey } from './util.js';
@@ -101,8 +104,14 @@ async function simulateNow(input: string | object, opts: SimulateOptions): Promi
     });
   const finish = (r: Omit<SimulationResult, 'meta'>): SimulationResult => ({ ...r, meta: { ...base.meta, durationMs: Date.now() - t0 } });
 
-  // custom tokens: the mirror cannot represent them yet (PRD R5), so say so instead of guessing
-  if (parsed.customTokenIds.length > 0) {
+  // custom tokens: derived from their owner's key, so the owner has to be part of the transaction and exist
+  const tokens = resolveTokenOwners(parsed);
+  const noOwnerOnChain = [...tokens.owners.entries()].filter(([, owner]) => !accounts.has(`${owner}:${DEFAULT_TOKEN_ID}`));
+  if (tokens.unresolved.length > 0 || noOwnerOnChain.length > 0) {
+    const why =
+      tokens.unresolved.length > 0
+        ? `${tokens.unresolved.length} custom token id(s) used here are not derived from an account that takes part in this transaction, so they cannot be re-derived for the mirror`
+        : `the owner account of ${noOwnerOnChain.length} custom token(s) does not exist on this network`;
     return finish({
       ...base,
       status: 'unsupported',
@@ -111,7 +120,7 @@ async function simulateNow(input: string | object, opts: SimulateOptions): Promi
       diff: [],
       preflight: [],
       normalizations: [],
-      limitations: [`This transaction uses ${parsed.customTokenIds.length} custom token id(s). Custom tokens are not supported yet, so no verdict is given.`],
+      limitations: [`This transaction uses a custom token and ${why}. No verdict is given.`],
     });
   }
 
@@ -147,6 +156,7 @@ async function simulateNow(input: string | object, opts: SimulateOptions): Promi
   opts.onProgress?.('mirror');
   const aliases = new AliasMap();
   for (const a of parsed.accounts) aliases.ensure(a.publicKey);
+  for (const [token, owner] of tokens.owners) aliases.ensureToken(token, owner);
   const mirror = await buildMirror(accounts, aliases);
   opts.onProgress?.('apply');
   const applied = applyOnMirror(mirror, pf.neutralized, aliases, networkState, pf.nonceFixups);
