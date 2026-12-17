@@ -107,6 +107,61 @@ describe('usage', () => {
   });
 });
 
+const HASH = '5Jtgz9cWhDpNxhZmYM7GgemmiaUsCRgYrpJVzSbUur7vdRnEa1Jm';
+
+describe('--hash', () => {
+  it('loads the transaction by its hash', async () => {
+    const c = makeIO();
+    let seen: unknown;
+    const code = await runCli(['check', '--hash', HASH, '--network', 'mainnet'], c.io, {
+      simulateByHash: async (h, o) => {
+        seen = [h, o.network];
+        return { result: fakeResult() };
+      },
+    });
+    expect(code).toBe(0);
+    expect(seen).toEqual([HASH, 'mainnet']);
+  });
+  it('treats a hash given as the argument as a hash, not as a file', async () => {
+    const c = makeIO();
+    let hashed = '';
+    await runCli(['check', HASH, '--network', 'mainnet'], c.io, {
+      simulateByHash: async (h) => {
+        hashed = h;
+        return { result: fakeResult() };
+      },
+    });
+    expect(hashed).toBe(HASH);
+  });
+  it('refuses a file together with --hash', async () => {
+    const c = makeIO({ files: { 'tx.json': TX } });
+    expect(await runCli(['check', 'tx.json', '--hash', HASH, '--network', 'mainnet'], c.io)).toBe(2);
+    expect(c.err()).toContain('either a file or --hash');
+  });
+  it('exits 2 with the reason when the node does not have it', async () => {
+    const c = makeIO();
+    const code = await runCli(['check', '--hash', HASH, '--network', 'mainnet'], c.io, {
+      simulateByHash: async () => {
+        throw new PremortemError('Transaction is not in the last 290 blocks (about 14 hours).', 'not-found');
+      },
+    });
+    expect(code).toBe(2);
+    expect(c.err()).toContain('290 blocks');
+  });
+  it('puts where the transaction came from into the JSON result', async () => {
+    const c = makeIO();
+    const result = fakeResult({ transaction: { hash: HASH, where: 'block', block: 582372 } });
+    await runCli(['check', '--hash', HASH, '--network', 'mainnet', '--json'], c.io, { simulateByHash: async () => ({ result }) });
+    expect(JSON.parse(c.out()).result.transaction).toEqual({ hash: HASH, where: 'block', block: 582372 });
+  });
+  it('says in the text where it came from', async () => {
+    const c = makeIO();
+    const result = fakeResult({ transaction: { hash: HASH, where: 'block', block: 582372 } });
+    await runCli(['check', '--hash', HASH, '--network', 'mainnet'], c.io, { simulateByHash: async () => ({ result }) });
+    expect(c.out()).toContain(`transaction ${HASH} · in block 582372`);
+  });
+});
+
 describe('--json', () => {
   const parse = (s: string) => JSON.parse(s);
   it('wraps a result in a versioned envelope', async () => {

@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util';
-import { PremortemError, simulate as coreSimulate } from '@premortem/core';
+import { PremortemError, looksLikeHash, simulate as coreSimulate, simulateByHash as coreSimulateByHash } from '@premortem/core';
 import type { SimulationResult } from '@premortem/core';
 import { palette } from './ansi.js';
 import { formatHuman } from './format.js';
@@ -15,6 +15,7 @@ export interface CliIO {
 
 export interface CliDeps {
   simulate: (tx: string, opts: { network: string }) => Promise<SimulationResult>;
+  simulateByHash: (hash: string, opts: { network: string }) => Promise<{ result: SimulationResult }>;
   version: string;
 }
 
@@ -26,11 +27,14 @@ and explain why it would fail.
 Usage
   premortem check <file> --network <mainnet|devnet|url> [options]
   premortem check - --network devnet < tx.json      read the transaction from stdin
+  premortem check --hash <tx hash> --network mainnet   load a transaction by its hash
 
-<file> is the output of tx.toJSON().
+<file> is the output of tx.toJSON(). A hash is looked up in the node's pool and in the blocks the node
+still holds (about 14 hours); older transactions need an archive source, which is not available.
 
 Options
   -n, --network <name|url>   mainnet, devnet, or a GraphQL endpoint URL (required)
+      --hash <hash>          load the transaction by its hash instead of reading a file
       --json                 print one machine-readable JSON document instead of text
   -v, --verbose              also show pre-flight checks and every change
       --no-color             no colors (also off when not a terminal or NO_COLOR is set)
@@ -55,6 +59,7 @@ type Envelope = {
 export async function runCli(argv: string[], io: CliIO, deps?: Partial<CliDeps>): Promise<number> {
   const d: CliDeps = {
     simulate: (tx, opts) => coreSimulate(tx, opts),
+    simulateByHash: (hash, opts) => coreSimulateByHash(hash, opts),
     version: '0.0.0',
     ...deps,
   };
@@ -68,6 +73,7 @@ export async function runCli(argv: string[], io: CliIO, deps?: Partial<CliDeps>)
       strict: true,
       options: {
         network: { type: 'string', short: 'n' },
+        hash: { type: 'string' },
         json: { type: 'boolean' },
         verbose: { type: 'boolean', short: 'v' },
         'no-color': { type: 'boolean' },
@@ -106,21 +112,26 @@ export async function runCli(argv: string[], io: CliIO, deps?: Partial<CliDeps>)
     return EXIT.TOOL_ERROR;
   }
   if (command !== 'check') return toolError('usage', `unknown command "${command}"`, 'Run "premortem --help" for usage.');
-  if (!file) return toolError('usage', 'missing <file>', 'Usage: premortem check <file> --network <mainnet|devnet|url>');
+  // a hash can be given as --hash or as the argument itself
+  const hash = (values.hash as string | undefined) ?? (file && file !== '-' && looksLikeHash(file) ? file : undefined);
+  if (!file && !hash) return toolError('usage', 'missing <file> or --hash', 'Usage: premortem check <file> --network <mainnet|devnet|url>');
+  if (file && values.hash) return toolError('usage', 'give either a file or --hash, not both');
   if (extra.length) return toolError('usage', `unexpected argument "${extra[0]}"`);
   const network = values.network as string | undefined;
   if (!network) return toolError('usage', 'missing --network', 'Choose one: --network mainnet | devnet | <GraphQL URL>');
 
-  let text: string;
-  try {
-    text = file === '-' ? await io.readStdin() : io.readFile(file);
-  } catch (e) {
-    return toolError('input', `cannot read ${file === '-' ? 'stdin' : `"${file}"`}: ${(e as Error).message}`);
+  let text = '';
+  if (!hash) {
+    try {
+      text = file === '-' ? await io.readStdin() : io.readFile(file!);
+    } catch (e) {
+      return toolError('input', `cannot read ${file === '-' ? 'stdin' : `"${file}"`}: ${(e as Error).message}`);
+    }
   }
 
   let result: SimulationResult;
   try {
-    result = await d.simulate(text, { network });
+    result = hash ? (await d.simulateByHash(hash, { network })).result : await d.simulate(text, { network });
   } catch (e) {
     if (e instanceof PremortemError) return toolError(e.kind, e.message);
     const err = e as Error;

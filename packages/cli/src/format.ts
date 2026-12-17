@@ -78,6 +78,10 @@ function diffBlock(d: AccountDiff, c: Palette, verbose: boolean): string[] {
 /** Human-readable report. Everything the simulation changed or assumed is listed: nothing is hidden. */
 export function formatHuman(r: SimulationResult, c: Palette, opts: FormatOptions): string {
   const L: string[] = [];
+  if (r.transaction) {
+    const t = r.transaction;
+    L.push(c.dim(`transaction ${t.hash} · ${t.where === 'pool' ? 'pending in the node pool' : `in block ${t.block}`}`));
+  }
   L.push(c.dim(`premortem · ${r.meta.source} · block ${r.meta.blockchainLength} · slot ${r.meta.globalSlotSinceGenesis} · ${r.meta.durationMs} ms`));
   L.push('');
 
