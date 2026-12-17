@@ -21,19 +21,37 @@ export interface ApplyOutput {
  * each failure being `["Code"]` or `["Code", detail]`.
  */
 export function parseLedgerError(e: unknown): { failures: RawFailure[]; cancelled: number[] } | { internal: string } {
-  const msg = String((e as Error)?.message ?? (typeof e === 'string' ? e : JSON.stringify(e)));
+  let msg = String((e as Error)?.message ?? (typeof e === 'string' ? e : JSON.stringify(e)));
+  // the fee payer phase throws an OCaml s-expression: ("Error: File \"x.ml\", line 1: [[0,[[\"Overflow\"]]]]")
+  if (msg.startsWith('("') && msg.endsWith('")')) {
+    try {
+      msg = JSON.parse(msg.slice(1, -1)) as string;
+    } catch {
+      /* keep the raw message */
+    }
+  }
   let outer: unknown;
   try {
     outer = JSON.parse(msg);
   } catch {
-    return { internal: msg.slice(0, 300) };
+    // the fee payer phase throws an OCaml exception whose message ends in the failure list
+    const at = msg.indexOf('[[');
+    try {
+      outer = at >= 0 ? JSON.parse(msg.slice(at)) : undefined;
+    } catch {
+      return { internal: msg.slice(0, 300) };
+    }
   }
   if (!Array.isArray(outer)) return { internal: msg.slice(0, 300) };
   const failures: RawFailure[] = [];
   const cancelled: number[] = [];
-  outer.forEach((list, k) => {
+  outer.forEach((item, k) => {
+    // two shapes: `[feePayer, au0, au1, ...]` (one list each) and, from the fee payer phase, `[[index, [[code]]]]`
+    const pair = Array.isArray(item) && typeof item[0] === 'number' && Array.isArray(item[1]);
+    const list = pair ? (item as unknown[])[1] : item;
+    const at = pair ? (item as number[])[0]! : k;
     if (!Array.isArray(list)) return;
-    const ref = k === 0 ? ('fee-payer' as const) : k - 1;
+    const ref = at === 0 ? ('fee-payer' as const) : at - 1;
     let onlyCancelled = list.length > 0;
     for (const entry of list) {
       const [code, detail] = Array.isArray(entry) ? entry : [entry];

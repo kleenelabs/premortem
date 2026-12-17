@@ -184,7 +184,7 @@ describe('the examples against the built-in demo chain (real simulations)', () =
   it('"Several problems" shows several different causes', async () => {
     const r = resultOf((await run('several')).final);
     const codes = r.failures.map((f: any) => f.code);
-    expect(codes).toContain('Incorrect_nonce');
+    expect(codes).toContain('Account_nonce_precondition_unsatisfied');
     expect(codes).toContain('Account_app_state_precondition_unsatisfied');
     expect(codes).toContain('Update_not_permitted_app_state');
     expect(r.failures.length).toBeGreaterThanOrEqual(3);

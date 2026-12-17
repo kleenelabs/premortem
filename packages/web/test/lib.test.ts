@@ -98,7 +98,7 @@ describe('snippetFor', () => {
     expect(bad.no).toBe(s.line);
   });
   it('points at the fee payer nonce', () => {
-    const s = snippetFor(failure({ code: 'Incorrect_nonce', accountUpdate: 'fee-payer' }), tx)!;
+    const s = snippetFor(failure({ code: 'Account_nonce_precondition_unsatisfied', accountUpdate: 'fee-payer' }), tx)!;
     expect(s.where).toBe('tx.json · feePayer');
     expect(s.rows.find((r) => r.bad)!.text).toContain('"nonce": "5"');
   });

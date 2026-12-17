@@ -73,7 +73,7 @@ describe.skipIf(!enabled)('live mainnet (GraphqlSource)', () => {
     const tx = await paymentJson((BigInt(real.nonce.toString()) + 5n).toString());
     const r = await simulate(tx, { source: src });
     expect(r.status).toBe('failed');
-    expect(r.failures.map((f) => f.code)).toContain('Incorrect_nonce');
+    expect(r.failures.map((f) => f.code)).toContain('Account_nonce_precondition_unsatisfied');
   });
 
   it('reports an unreachable network as a network error, not a verdict', async () => {

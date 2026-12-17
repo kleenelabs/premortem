@@ -11,11 +11,11 @@ export type { ExplainContext } from './helpers.js';
 export function explainFailure(raw: RawFailure, ctx: Omit<ExplainContext, 'code' | 'detail' | 'accountUpdate'>): Failure {
   const full: ExplainContext = { ...ctx, code: raw.code, detail: raw.detail, accountUpdate: raw.accountUpdate };
   const explainer = getExplainer(raw.code);
-  let title: string;
+  let title: string = raw.code.replace(/_/g, ' ');
   let explanation;
   if (explainer) {
-    title = explainer.title;
     try {
+      title = typeof explainer.title === 'function' ? explainer.title(full) : explainer.title;
       explanation = explainer.explain(full);
     } catch (e) {
       explanation = {

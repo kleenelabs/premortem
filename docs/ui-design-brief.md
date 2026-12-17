@@ -125,7 +125,7 @@ Use this realistic content in your mockups:
 - cancelled: AU #0. Rows: fee payer `B62qkA…G82U` fee 0.1 MINA nonce 3; AU #0 `B62qkA…G82U` signature -1 MINA cancelled; AU #1 `B62qrS…dWjH` proof 0 MINA failed.
 
 **Failed, found by premortem's own check**
-- code `Incorrect_nonce`, origin `preflight`, fee payer: "The fee payer B62qkA…G82U used nonce 5, but the account is at nonce 0." expected `5`, actual `0`. Fix: "Rebuild and re-sign the transaction with the account's current nonce."
+- code `Account_nonce_precondition_unsatisfied`, origin `preflight`, fee payer (title "Fee payer nonce is wrong"): "The fee payer B62qkA…G82U used nonce 5, but the account is at nonce 0." expected `5`, actual `0`. Fix: "Rebuild and re-sign the transaction with the account's current nonce."
 
 **Failed, permission**
 - code `Update_not_permitted_app_state`: "AU #2 (B62qrS…dWjH) edits the app state, but the account's editState permission requires proof or signature and the update was authorized with none." expected `editState: proof or signature`, actual `authorized with none`.

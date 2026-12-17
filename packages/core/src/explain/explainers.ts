@@ -6,12 +6,12 @@ import { ExplainContext, auAuthorization, authName, balanceChangeOf, inRange, la
 
 export interface Explainer {
   code: string;
-  title: string;
+  title: string | ((ctx: ExplainContext) => string);
   explain(ctx: ExplainContext): Explanation;
 }
 
 const registry = new Map<string, Explainer>();
-function def(code: string, title: string, explain: (ctx: ExplainContext) => Explanation) {
+function def(code: string, title: Explainer['title'], explain: (ctx: ExplainContext) => Explanation) {
   registry.set(code, { code, title, explain });
 }
 const raced = 'Another transaction may have changed this account after you built your transaction.';
@@ -80,16 +80,31 @@ def('Account_is_new_precondition_unsatisfied', 'Account existence precondition n
   };
 });
 
-def('Account_nonce_precondition_unsatisfied', 'Nonce precondition not met', (ctx) => {
-  const c = check(ctx, 'account nonce precondition');
-  return {
-    summary: `${labelOf(ctx)} expected nonce ${c?.expected ?? range(pre(ctx).nonce)}, but the account will have nonce ${c?.actual ?? 'a different value'} at that point.`,
-    expected: c?.expected,
-    actual: c?.actual,
-    likelyCause: 'Another transaction from this account was included after you built yours, so its nonce moved on.',
-    fix: 'Rebuild and re-sign the transaction so it uses the current nonce.',
-  };
-});
+// The ledger uses this one code both for a nonce precondition of an account update and for the fee payer's nonce.
+def(
+  'Account_nonce_precondition_unsatisfied',
+  (ctx) => (ctx.accountUpdate === 'fee-payer' ? 'Fee payer nonce is wrong' : 'Nonce precondition not met'),
+  (ctx) => {
+    if (ctx.accountUpdate === 'fee-payer') {
+      const c = ctx.checks.find((x) => x.kind === 'fee payer nonce');
+      return {
+        summary: `The fee payer ${shortKey(ctx.tx.feePayer.body.publicKey)} used nonce ${c?.expected ?? ctx.tx.feePayer.body.nonce}, but the account is at nonce ${c?.actual ?? 'another value'}.`,
+        expected: c?.expected,
+        actual: c?.actual,
+        likelyCause: 'The nonce is stale (another transaction from this account was included) or too far ahead (earlier pending transactions are missing).',
+        fix: "Rebuild and re-sign the transaction with the account's current nonce.",
+      };
+    }
+    const c = check(ctx, 'account nonce precondition');
+    return {
+      summary: `${labelOf(ctx)} expected nonce ${c?.expected ?? range(pre(ctx).nonce)}, but the account will have nonce ${c?.actual ?? 'a different value'} at that point.`,
+      expected: c?.expected,
+      actual: c?.actual,
+      likelyCause: 'Another transaction from this account was included after you built yours, so its nonce moved on.',
+      fix: 'Rebuild and re-sign the transaction so it uses the current nonce.',
+    };
+  }
+);
 
 def('Account_proved_state_precondition_unsatisfied', 'Proved state precondition not met', (ctx) => {
   const c = check(ctx, 'proved state precondition');
@@ -108,7 +123,8 @@ def('Account_receipt_chain_hash_precondition_unsatisfied', 'Receipt chain hash p
     summary: `${labelOf(ctx)} expected a receipt chain hash that no longer matches the chain.`,
     expected: c?.expected,
     actual: c?.actual,
-    likelyCause: 'The account sent or authorized another transaction after you read its receipt chain hash.',
+    likelyCause:
+      'The account sent or authorized another transaction after you read its receipt chain hash. Also: the hash changes every time the account\'s nonce is incremented, so after an earlier update of the same account in this transaction a precondition on the old hash cannot hold.',
     fix: rebuild,
   };
 });

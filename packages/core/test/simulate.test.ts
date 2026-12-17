@@ -92,8 +92,8 @@ describe('simulate: failures are explained', () => {
     await sendUpdate(w, 9);
     const r = await simulate(stale, { source: w.snapshot() });
     expect(r.status).toBe('failed');
-    expect(codes(r)).toContain('Incorrect_nonce');
-    const f = r.failures.find((x) => x.code === 'Incorrect_nonce')!;
+    expect(codes(r)).toContain('Account_nonce_precondition_unsatisfied');
+    const f = r.failures.find((x) => x.code === 'Account_nonce_precondition_unsatisfied')!;
     expect(f.origin).toBe('preflight');
     expect(f.accountUpdate).toBe('fee-payer');
     expect(r.preflight.find((c) => c.kind === 'fee payer nonce')?.passed).toBe(false);

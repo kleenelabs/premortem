@@ -33,7 +33,7 @@ function pathFor(f: Failure): string | null {
 export function snippetFor(f: Failure, tx: unknown): Snippet | null {
   const rel = pathFor(f);
   let base: string;
-  if (f.code === 'Incorrect_nonce' || f.code === 'Fee_payer_nonce_must_increase') {
+  if ((f.code === 'Account_nonce_precondition_unsatisfied' && f.accountUpdate === 'fee-payer') || f.code === 'Incorrect_nonce' || f.code === 'Fee_payer_nonce_must_increase') {
     base = 'feePayer.body.nonce';
   } else if (rel && typeof f.accountUpdate === 'number') {
     base = `accountUpdates[${f.accountUpdate}].${rel}`;

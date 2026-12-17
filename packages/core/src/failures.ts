@@ -11,5 +11,7 @@ export interface RawFailure {
 /** Codes premortem raises itself (not Mina ledger codes). */
 export const PREFLIGHT_CODES = {
   FEE_PAYER_NOT_FOUND: 'Fee_payer_not_found',
-  FEE_PAYER_NONCE_MISMATCH: 'Incorrect_nonce', // same name the Mina protocol uses
+  // What the Mina ledger reports for a fee payer nonce that is not the account's nonce (checked against the
+  // ledger in test/conformance). `Incorrect_nonce` exists in the protocol but belongs to signed commands.
+  FEE_PAYER_NONCE_MISMATCH: 'Account_nonce_precondition_unsatisfied',
 } as const;

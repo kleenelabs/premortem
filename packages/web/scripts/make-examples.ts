@@ -60,7 +60,7 @@ export const EXAMPLES: Example[] = ${JSON.stringify(
     { id: 'succeed', label: 'Would succeed', expect: 'success', tx: text(succeed) },
     { id: 'stale', label: 'Stale app state', expect: 'Account_app_state_precondition_unsatisfied', tx: text(stale) },
     { id: 'permission', label: 'Not enough permission', expect: 'Update_not_permitted_app_state', tx: text(permission) },
-    { id: 'several', label: 'Several problems', expect: 'Incorrect_nonce + more', tx: formatJson(severalJson).lines.join('\n') },
+    { id: 'several', label: 'Several problems', expect: 'Account_nonce_precondition_unsatisfied + more', tx: formatJson(severalJson).lines.join('\n') },
   ],
   null,
   2
