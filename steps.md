@@ -147,11 +147,25 @@ Accept: PRD asks for 95%+ on real transactions. **Cannot be met as written.** Th
 ## Grant application
 Builder Grant: demo + repo + conformance report.
 
-## Phase 5: MCP (later, about 1 week)
-Outline: `simulate_transaction`, `explain_failure` tools. Accept: callable from Claude Code.
+## Phase 6: Load by tx hash (done before Phase 5, because the MCP server uses it)
+A public Mina node can only answer for pending transactions (its pool) and for the blocks it still holds (about 290, roughly 14 hours). Older transactions need an archive source that is not reachable today; that limit is stated in the error, not hidden.
 
-## Phase 6: Load by tx hash (later)
-Outline: tx hash -> JSON via public archive/explorer API.
+- [x] 6.1 `findTransaction(hash, endpoints)`: pool first, then the recent blocks; clear errors (bad hash, not found, network)
+- [x] 6.2 `simulateByHash()`: result says where the transaction came from; a transaction that is already included gets a limitation ("replayed against today's state")
+- [x] 6.3 CLI: `premortem check --hash <hash> --network mainnet`
+- [x] 6.4 Web: paste a hash into the input; the server looks it up
+- [x] 6.5 Tests offline (stubbed node), including the real recorded transaction found by its hash
+
+## Phase 5: MCP (about 1 week)
+Server over stdio (`@modelcontextprotocol/sdk`), package `@premortem/mcp`, bin `premortem-mcp`. Tools: `simulate_transaction` (JSON or hash + network), `explain_failure` (a Mina failure code -> what it means, causes, fix; also for codes copied from a node or explorer), `get_transaction` (hash -> tx JSON). Custom endpoints are refused unless `PREMORTEM_MCP_ALLOW_CUSTOM_URL=1`: the caller is a model that can be talked into things.
+
+- [x] 5.1 Server with the three tools, structured output plus a readable report
+- [x] 5.2 Errors come back as tool errors with a reason, never as a fake result; `unsupported` is never presented as success
+- [x] 5.3 Tests: tools through a real MCP client over stdio, with injected simulation and with the real child process
+- [x] 5.4 README: how to add it to Claude Code (`claude mcp add`), what each tool returns
+- [x] 5.5 Phase summary, then stop for review
+
+Accept: callable from Claude Code (the config change is the user's to make; tested with an MCP client).
 
 ---
 
@@ -295,3 +309,16 @@ Question asked: is the project finished, and can we test with real data? **Not f
 - Phase 5 (MCP), Phase 6 (by hash: node lookup of included transactions only reaches the ~14-hour frontier).
 - PRD real-data metric (needs historical state or devnet traffic).
 - Tokens whose owner is not in the transaction, or whose parent is not the default token; verification-key and some token codes in conformance; actions/events; hosting.
+
+### Phases 6 and 5 (2026-12-17)
+
+**Phase 6, load by hash: done.** `findTransaction(hash, endpoints)` asks the node's pending pool first and then the blocks it still holds (290, about 14 hours); `simulateByHash()` simulates what it found and records where it came from (`result.transaction`). If the transaction is already in a block, the result says it is replayed against today's state and why that fails. Available as `premortem check --hash <hash>` (or the hash as the argument), in the web app (paste a hash, the server looks it up and sends the transaction JSON along so the tree and snippets work) and as an MCP tool. Errors are specific: not a hash, not found (with the 14-hour reason and the archive limit), node unreachable. Tested offline with a stubbed node, including the real recorded mainnet transaction found by its hash; checked live on mainnet (the real transaction was still inside the window, 275 of 290 blocks old).
+
+**Phase 5, MCP: done.** `@premortem/mcp`, bin `premortem-mcp`, stdio, official SDK pinned to 1.32.2. Tools: `simulate_transaction` (JSON or hash), `explain_failure` (a failure code in any spelling, no transaction needed; new `describeCode()` in core with a one-sentence meaning for every code), `get_transaction`. All read-only. A failing transaction is a normal result; only the tool's own failures are `isError`. `unsupported` is reported as "NO VERDICT ... NOT a success". Custom node URLs are refused unless the server owner sets `PREMORTEM_MCP_ALLOW_CUSTOM_URL=1`, because the caller is a model. Tests: 17 through a real MCP client in memory, 5 against the real server as a child process over stdio (the way Claude Code runs it), plus a manual live run: the real server called over stdio, with the real transaction hash, against mainnet, returned the right report.
+
+**Not done / caveats**
+- **Not added to your Claude Code.** `claude mcp add` changes your own configuration, so I did not run it; the command is in `packages/mcp/README.md`. "Callable from Claude Code" is shown with an MCP client over stdio, not from a Claude Code session.
+- `explain_failure` without a transaction is generic by design; specific numbers come from `simulate_transaction`.
+- Hash lookup cannot reach transactions older than about 14 hours (no archive source). The MCP tool and the CLI say so.
+- A bug the compiler, not the tests, caught: a template string in the conformance report generator had unescaped backticks since an earlier commit (the file is not loaded by the test suite). Fixed in its own commit. Root typecheck now runs after every change to catch this class.
+- Phases left: only the devnet run (deploy a zkApp, send transactions, compare) and the PRD metric that depends on it, then hosting.

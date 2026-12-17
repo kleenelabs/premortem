@@ -24,6 +24,7 @@ $ premortem check tx.json --network devnet
 
 ```
 premortem check <file|-> --network <mainnet|devnet|url> [--json] [--verbose] [--no-color]
+premortem check --hash <tx hash> --network mainnet     # or: premortem check <tx hash> --network mainnet
 ```
 
 | Option | |
@@ -33,6 +34,7 @@ premortem check <file|-> --network <mainnet|devnet|url> [--json] [--verbose] [--
 | `-v, --verbose` | Also show pre-flight checks, before/after of every normalization, and every changed field. |
 | `--no-color` | No colors. Colors are also off when stdout is not a terminal or `NO_COLOR` is set. |
 | `<file>` = `-` | Read the transaction from stdin. |
+| `--hash <hash>` | Load the transaction by its hash from the node (its pending pool, then the blocks it still holds, about 14 hours). A transaction that is already in a block is replayed against today's state and the report says so. |
 
 ## Exit codes
 

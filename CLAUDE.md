@@ -64,6 +64,7 @@ Commands:
 - build: `pnpm build` (emits `packages/*/dist`; tests and typecheck use `src` through the `development` export condition)
 - conformance (differential, against the ledger): `npx tsx packages/core/test/conformance/report.ts 1 1000 docs/CONFORMANCE.md`; replay one seed with `.../one.ts <seed>`. Numbers from it are about premortem vs the ledger code, not vs mainnet.
 - web: `pnpm --filter @premortem/web dev` (builds core first), `pnpm --filter @premortem/web build`; `next build` needs network for fonts. Server-side only: o1js never reaches the browser. Custom GraphQL URL needs `PREMORTEM_ALLOW_CUSTOM_URL=1` outside dev.
+- MCP server: `pnpm premortem-mcp` (needs `pnpm build`); see `packages/mcp/README.md`. Its stdout is the protocol channel: never print to stdout there.
 - run the CLI: `pnpm premortem check <file> --network devnet` (needs `pnpm build`)
 - run a spike: `npx tsx spikes/<file>.ts` (call `await initializeBindings()` before using `Ledger`)
 
