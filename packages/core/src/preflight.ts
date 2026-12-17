@@ -78,6 +78,9 @@ export function runPreflight(tx: ZkappCommandJson, accounts: Map<string, ChainAc
   // --- account update preconditions
   const nonceIncrements = new Map<string, bigint>(); // account -> increments applied so far in this tx
   nonceIncrements.set(`${feePayerKey}:${DEFAULT_TOKEN_ID}`, 1n); // the fee payer step increments its nonce
+  // provedState as it is when each account update runs: an earlier update that edits the state by signature (or
+  // without a proof) makes it false; a proof that writes every field makes it true (confirmed in test/conformance)
+  const proved = new Map<string, boolean>();
   const touched = new Map<string, { actions: boolean; state: boolean; nonce: boolean }>();
   touched.set(`${feePayerKey}:${DEFAULT_TOKEN_ID}`, { actions: false, state: false, nonce: true });
 
@@ -138,37 +141,39 @@ export function runPreflight(tx: ZkappCommandJson, accounts: Map<string, ChainAc
       }
       // provedState
       if (pre.provedState !== null && pre.provedState !== undefined) {
-        const actual = z ? z.provedState.toBoolean() : false;
-        if (before.state) {
-          limitations.push(`AU #${i}: provedState precondition of ${who} not evaluated, an earlier account update in this transaction edits its state.`);
-        } else {
-          const ok = actual === pre.provedState;
-          checks.push({
-            kind: 'proved state precondition',
-            accountUpdate: i,
-            account: acc,
-            passed: ok,
-            expected: String(pre.provedState),
-            actual: String(actual),
-          });
-          if (!ok) failures.push({ accountUpdate: i, code: 'Account_proved_state_precondition_unsatisfied', origin: 'preflight' });
-        }
+        const actual = proved.get(ref) ?? (z ? z.provedState.toBoolean() : false);
+        const ok = actual === pre.provedState;
+        checks.push({
+          kind: 'proved state precondition',
+          accountUpdate: i,
+          account: acc,
+          passed: ok,
+          expected: String(pre.provedState),
+          actual: String(actual),
+        });
+        if (!ok) failures.push({ accountUpdate: i, code: 'Account_proved_state_precondition_unsatisfied', origin: 'preflight' });
         normalizations.push({
           kind: 'proved-state-precondition',
           accountUpdate: i,
           description: `provedState precondition of ${who} removed on the ledger copy (provedState cannot be written to a mirror).`,
           before: String(pre.provedState),
           after: 'null',
-          checkedIn: before.state ? 'not-checked' : 'pre-flight',
+          checkedIn: 'pre-flight',
         });
         pre.provedState = null;
       }
       // receiptChainHash
       if (pre.receiptChainHash !== null && pre.receiptChainHash !== undefined) {
-        const actual = acct.receiptChainHash.toString();
         if (before.nonce) {
-          limitations.push(`AU #${i}: receiptChainHash precondition of ${who} not evaluated, the account's nonce is incremented earlier in this transaction.`);
+          // The ledger updates an account's receipt chain hash whenever its nonce is incremented, so after an earlier
+          // increment in this same transaction a precondition on the old hash cannot hold (confirmed against the
+          // ledger in test/conformance). We leave the precondition on the ledger copy: the mirror's hash is
+          // updated the same way and is not the real one, so the ledger copy fails it like the real chain does.
+          limitations.push(
+            `AU #${i}: the receiptChainHash precondition of ${who} comes after a nonce increment of that account in this transaction. The ledger changes the hash on every nonce increment, so it can only hold if the transaction was built around the updated hash. It was left to the ledger copy, which has its own hash.`
+          );
         } else {
+          const actual = acct.receiptChainHash.toString();
           const ok = actual === pre.receiptChainHash;
           checks.push({
             kind: 'receipt chain hash precondition',
@@ -179,16 +184,16 @@ export function runPreflight(tx: ZkappCommandJson, accounts: Map<string, ChainAc
             actual,
           });
           if (!ok) failures.push({ accountUpdate: i, code: 'Account_receipt_chain_hash_precondition_unsatisfied', origin: 'preflight' });
+          normalizations.push({
+            kind: 'receipt-chain-hash-precondition',
+            accountUpdate: i,
+            description: `receiptChainHash precondition of ${who} removed on the ledger copy (cannot be written to a mirror).`,
+            before: String(pre.receiptChainHash),
+            after: 'null',
+            checkedIn: 'pre-flight',
+          });
+          pre.receiptChainHash = null;
         }
-        normalizations.push({
-          kind: 'receipt-chain-hash-precondition',
-          accountUpdate: i,
-          description: `receiptChainHash precondition of ${who} removed on the ledger copy (cannot be written to a mirror).`,
-          before: String(pre.receiptChainHash),
-          after: 'null',
-          checkedIn: before.nonce ? 'not-checked' : 'pre-flight',
-        });
-        pre.receiptChainHash = null;
       }
     }
 
@@ -199,7 +204,15 @@ export function runPreflight(tx: ZkappCommandJson, accounts: Map<string, ChainAc
       t.nonce = true;
     }
     if (b.actions && b.actions.length > 0) t.actions = true;
-    if (b.update?.appState?.some((s: any) => s !== null && (s.isSome === undefined || s.isSome))) t.state = true;
+    const edited: any[] = b.update?.appState ?? [];
+    if (edited.some((s: any) => s !== null && (s.isSome === undefined || s.isSome))) {
+      t.state = true;
+      if (acct) {
+        const cur = proved.get(ref) ?? (acct.zkapp ? acct.zkapp.provedState.toBoolean() : false);
+        if (b.authorizationKind?.isProved) proved.set(ref, edited.length > 0 && edited.every((x: any) => x !== null) ? true : cur);
+        else proved.set(ref, false);
+      }
+    }
     touched.set(ref, t);
   });
 
