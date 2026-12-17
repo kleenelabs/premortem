@@ -1,0 +1,61 @@
+# Simulate a zkApp transaction before it is sent, and stop the pipeline if it would fail.
+#
+# premortem exit codes:  0 would succeed | 1 would fail | 2 tool error or no verdict
+# The job fails on 1 AND on 2 on purpose: "I could not tell" must never be a green check.
+#
+# NOTE: @premortem/cli is not published to npm yet. Until it is, build it from this repository
+# (the "Build premortem" step) instead of using `npx @premortem/cli`.
+
+name: premortem
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  simulate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.19.5 # o1js 3.1.0 needs >= 22.19.5
+          cache: pnpm
+
+      - name: Build premortem
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      # Your own step: build the transaction exactly as you would to send it, then write tx.toJSON().
+      - name: Build the transaction JSON
+        run: node scripts/build-tx.mjs > tx.json
+
+      - name: Simulate against devnet
+        run: |
+          set +e
+          node packages/cli/bin/premortem.js check tx.json --network devnet --no-color | tee premortem.txt
+          code=${PIPESTATUS[0]}
+          {
+            echo '### premortem'
+            echo '```'
+            cat premortem.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+
+      # Optional: keep the machine-readable result as a build artifact.
+      - name: Machine-readable result
+        if: always()
+        run: node packages/cli/bin/premortem.js check tx.json --network devnet --json > premortem.json || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: premortem-result
+          path: |
+            premortem.txt
+            premortem.json
