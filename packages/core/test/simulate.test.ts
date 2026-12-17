@@ -8,10 +8,12 @@ import {
   buildPaymentFromOther,
   buildPaymentThenForbiddenEdit,
   buildPaymentToNewAccount,
+  buildTokenTransfer,
   buildUpdate,
   createWorld,
   customTokenId,
   sendUpdate,
+  setupToken,
 } from './scenarios.js';
 
 let w: World;
@@ -220,6 +222,47 @@ describe('simulate: accounts created by the transaction', () => {
     const r = await simulate(json, { source: w.snapshot() });
     expect(r.status).toBe('failed');
     expect(r.failures[0]!.code).toBe('Invalid_fee_excess');
+  });
+});
+
+describe('simulate: custom tokens', () => {
+  it('simulates a token transfer, and shows the real token id and keys in the diff', async () => {
+    const { tokenId, id58 } = await setupToken(w);
+    const tx = await buildTokenTransfer(w, tokenId, 300);
+    const r = await simulate(tx, { source: w.snapshot() });
+    expect(r.failures.map((f) => f.code)).toEqual([]);
+    expect(r.status).toBe('success');
+    const q = r.diff.find((d) => d.publicKey === w.Q.toBase58() && d.tokenId === id58)!;
+    expect(q.changes.find((c) => c.field === 'balance')).toMatchObject({ before: '1000', after: '700' });
+    const p = r.diff.find((d) => d.publicKey === w.P.toBase58() && d.tokenId === id58)!;
+    expect(p.created).toBe(true);
+    expect(p.changes.find((c) => c.field === 'balance')!.after).toBe('300');
+    // only the default token and the real token id may appear, never the alias token id
+    const seen: string[] = JSON.stringify(r).match(/\b[wx][A-Za-z0-9]{50}\b/g) ?? [];
+    expect(seen.filter((t) => t !== id58 && t !== 'wSHV2S4qX9jFsLjQo8r1BsMLH2ZRKsZx6EJd1sbozGPieEC4Jf')).toEqual([]);
+  });
+
+  it('fails when more tokens are sent than the account holds', async () => {
+    const { tokenId } = await setupToken(w);
+    const r = await simulate(await buildTokenTransfer(w, tokenId, 5000), { source: w.snapshot() });
+    expect(r.status).toBe('failed');
+    expect(r.failures.length).toBeGreaterThan(0);
+    expect(r.failures.every((f) => f.explanation.summary.length > 0)).toBe(true);
+  });
+
+  it('fails when nobody pays the creation fee of the new token account', async () => {
+    const { tokenId } = await setupToken(w);
+    const r = await simulate(await buildTokenTransfer(w, tokenId, 100, { fundNew: false }), { source: w.snapshot() });
+    expect(r.status).toBe('failed');
+  });
+
+  it('says "no verdict" when the token owner takes no part in the transaction', async () => {
+    const { tokenId } = await setupToken(w);
+    const tx = await buildTokenTransfer(w, tokenId, 100);
+    tx.accountUpdates = tx.accountUpdates.filter((a: any) => a.body.tokenId !== 'wSHV2S4qX9jFsLjQo8r1BsMLH2ZRKsZx6EJd1sbozGPieEC4Jf' || a.body.publicKey !== w.Z.toBase58());
+    const r = await simulate(tx, { source: w.snapshot() });
+    expect(r.status).toBe('unsupported');
+    expect(r.limitations.join(' ')).toMatch(/custom token/);
   });
 });
 
