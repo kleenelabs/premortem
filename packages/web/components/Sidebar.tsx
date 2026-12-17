@@ -61,7 +61,7 @@ export function Sidebar({
           {nodes.map((n, i) => {
             const failed = n.status === 'failed';
             return (
-              <div key={String(n.id)}>
+              <div key={String(n.id)} style={{ ['--i' as string]: i } as React.CSSProperties}>
                 {i > 0 && <div className="rl" style={{ marginLeft: 22.5 + n.depth * 14 }} />}
                 <button
                   type="button"

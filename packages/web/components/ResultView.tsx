@@ -340,7 +340,7 @@ function TreeRowView({ r, s, copied, copy }: { r: TreeRow; s: ResultState; copie
         </span>
       </div>
       {open && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14, padding: '14px 16px 16px', borderTop: '1px solid var(--border)', background: 'var(--sunken)' }}>
+        <div className="drop-in" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14, padding: '14px 16px 16px', borderTop: '1px solid var(--border)', background: 'var(--sunken)' }}>
           {r.detail.map((g) => (
             <div key={g.label} style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
               <span className="lab">{g.label}</span>
@@ -385,6 +385,7 @@ function Transparency({ result, s }: { result: SimulationResult; s: ResultState 
     <section className="box clip" id="transparency" style={{ overflow: 'hidden', scrollMarginTop: 16 }}>
       <button
         type="button"
+        className="tp-head"
         style={{ width: '100%', minHeight: 48, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '10px 14px', background: 'transparent', border: 0, color: 'var(--fg)', font: 'inherit', textAlign: 'left', cursor: 'pointer' }}
         aria-expanded={s.tpOpen}
         onClick={() => s.setTpOpen(!s.tpOpen)}
@@ -396,7 +397,7 @@ function Transparency({ result, s }: { result: SimulationResult; s: ResultState 
         <span className={lim > 0 ? 'chip t-warn' : 'chip'}>{lim} limitation{lim === 1 ? '' : 's'}</span>
       </button>
       {s.tpOpen && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20, padding: 16, borderTop: '1px solid var(--border)' }}>
+        <div className="drop-in" style={{ display: 'flex', flexDirection: 'column', gap: 20, padding: 16, borderTop: '1px solid var(--border)' }}>
           <div className="col" style={{ gap: 8 }}>
             <span className="lab">Changed on the ledger copy</span>
             {result.normalizations.map((n, i) => (
@@ -469,7 +470,7 @@ function Tabs({ result }: { result: SimulationResult }) {
         )}
       </div>
       {tab === 'checks' ? (
-        <div style={{ overflowX: 'auto' }}>
+        <div key="checks" className="fade-in" style={{ overflowX: 'auto' }}>
           <table className="tbl">
             <thead>
               <tr>
@@ -502,7 +503,7 @@ function Tabs({ result }: { result: SimulationResult }) {
           </table>
         </div>
       ) : (
-        <pre className="mono" style={{ margin: 0, padding: '14px 16px', borderTop: '1px solid var(--border)', background: 'var(--sunken)', fontSize: 12, lineHeight: '18px', overflowX: 'auto' }}>{raw}</pre>
+        <pre key="raw" className="mono fade-in" style={{ margin: 0, padding: '14px 16px', borderTop: '1px solid var(--border)', background: 'var(--sunken)', fontSize: 12, lineHeight: '18px', overflowX: 'auto' }}>{raw}</pre>
       )}
     </section>
   );

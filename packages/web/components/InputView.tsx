@@ -93,7 +93,7 @@ export function InputView({
       </h1>
 
       {info && error && (
-        <div className="box col" role="alert" style={{ padding: '18px 20px', borderColor: 'var(--fail-line)' }}>
+        <div className={error?.kind === 'network' || error?.kind === 'internal' ? 'box col shake' : 'box col drop-in'} role="alert" style={{ padding: '18px 20px', borderColor: 'var(--fail-line)' }}>
           <div className="row">
             <span className="chip t-fail">
               <Icon d={info.icon} />
@@ -134,7 +134,7 @@ export function InputView({
       )}
 
       {running && (
-        <div className="verdict" role="status" aria-live="polite">
+        <div className="verdict drop-in" role="status" aria-live="polite">
           <div className="row" style={{ justifyContent: 'space-between' }}>
             <span className="h2">Simulating on {networkLabel}</span>
             <button type="button" className="btn" onClick={onCancel}>
@@ -153,7 +153,7 @@ export function InputView({
               const cur = i === stage;
               return (
                 <div key={label} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <Icon d={done ? ICON.ok : cur ? ICON.spin : ICON.ring} size={20} className={cur ? 'spin' : undefined} style={{ color: cur ? 'var(--accent)' : 'var(--muted)' }} />
+                  <Icon d={done ? ICON.ok : cur ? ICON.spin : ICON.ring} size={20} className={cur ? 'spin' : done ? 'stage-done' : undefined} style={{ color: cur ? 'var(--accent)' : 'var(--muted)' }} />
                   <span style={cur ? { fontWeight: 600 } : { color: 'var(--muted)' }}>{label}</span>
                   <span className="muted" style={{ fontSize: 12 }}>
                     {done ? 'done' : cur ? 'in progress' : 'waiting'}
@@ -186,7 +186,7 @@ export function InputView({
           </div>
         </div>
         {menu && !running && (
-          <div className="row" style={{ padding: '10px 12px', borderBottom: '1px solid var(--border)' }}>
+          <div className="row drop-in" style={{ padding: '10px 12px', borderBottom: '1px solid var(--border)' }}>
             {EXAMPLES.map((ex) => (
               <button
                 type="button"

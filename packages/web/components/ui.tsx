@@ -69,7 +69,7 @@ export function KeyChip({ publicKey, copyId, copied, onCopy, label = 'Copy publi
       <code style={{ fontSize: 13 }} title={publicKey}>
         {shortKey(publicKey)}
       </code>
-      <button type="button" className="ic" aria-label={copied === copyId ? 'Copied' : label} onClick={() => onCopy(copyId, publicKey)}>
+      <button type="button" className={copied === copyId ? 'ic pop' : 'ic'} aria-label={copied === copyId ? 'Copied' : label} onClick={() => onCopy(copyId, publicKey)}>
         <Icon d={copied === copyId ? ICON.done : ICON.copy} size={15} sw={1.8} />
       </button>
     </span>

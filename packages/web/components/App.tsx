@@ -71,8 +71,11 @@ export function App() {
     if (t === 'light' || t === 'dark') setThemeState(t);
   }, []);
   const setTheme = (t: Theme) => {
+    const root = document.documentElement;
+    root.classList.add('theme-anim'); // fades the colours for a moment instead of snapping
+    setTimeout(() => root.classList.remove('theme-anim'), 400);
     setThemeState(t);
-    document.documentElement.dataset.theme = t;
+    root.dataset.theme = t;
     try {
       localStorage.setItem('pm-theme', t);
     } catch {
