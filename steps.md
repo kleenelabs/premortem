@@ -127,7 +127,22 @@ Decisions
 Accept: demo with real devnet transactions. **Partly met:** shown on the built-in demo chain and on live mainnet; not on devnet (no funded devnet account, the devnet node is flaky).
 
 ## Phase 4: Validation (3-4 days)
-Outline: test set from real mainnet txs, conformance report. Accept: 95%+ agreement.
+
+**What can and cannot be measured (checked 2026-12-17).** The PRD metric is "95%+ agreement on real mainnet transactions". It needs each transaction **and the account state at the moment it was sent**. Neither is available:
+- the mainnet node keeps ~290 blocks (about 14 hours) and in that window held **1** zkApp command; the devnet node answered "could not obtain best chain from transition frontier";
+- a node serves the *current* account state only, and the archive endpoints did not answer (see Phase 0), so there is no historical state to replay against;
+- the node's GraphQL transaction shape differs from `tx.toJSON()`, so it would also need a mapper (that is PRD Phase 6, load by hash).
+
+So the real-transaction metric is **not measurable now**, and I will not invent one. What is measured instead: **differential conformance against the Mina ledger itself.** Random but reproducible scenarios (seeded) are run twice: (a) the real ledger code applies the signed transaction to real accounts, natively, no aliasing: the reference; (b) `simulate()` gets the unsigned JSON and a snapshot of the same state. Verdict, failure codes and diff must agree. This tests what is actually risky in our design (aliasing, mirror, normalizations, pre-flight, explainers' inputs), not data fetching.
+
+- [x] 4.1 Harness: scenario generator (seeded), reference run, `simulate()` run, comparison (verdict, root failure codes, diff)
+- [x] 4.2 Scenario families: payments (incl. new accounts, with and without creation fee, underfunded), app state edits (signature / none auth, all permission variants), preconditions (state, balance, isNew, nonce; matching and not), network and `validWhile` preconditions, delegate updates, stale fee payer nonce, state changed by someone else before the snapshot, 1-4 account updates per tx
+- [x] 4.3 Run, investigate every disagreement, fix the bugs it finds (or document the difference)
+- [x] 4.4 Report: `docs/CONFORMANCE.md` (generated) + regression test with a fixed seed range
+- [x] 4.5 Real-data gap written down with the options to close it
+- [x] 4.6 Phase 4 summary, then stop for review
+
+Accept: PRD asks for 95%+ on real transactions. **Cannot be met as written.** The differential rate is reported instead, with the gap stated.
 
 ## Grant application
 Builder Grant: demo + repo + conformance report.
@@ -164,7 +179,7 @@ Outline: tx hash -> JSON via public archive/explorer API.
 - The net balance change of the account updates must equal minus the creation fees of the accounts the transaction creates (1 MINA each). A payment to a new address without `fundNewAccount` fails with `Invalid_fee_excess`.
 - `Bool` and `Field` both have `toBoolean()`; `UInt32` has no `toBigInt()`. Both tripped the generic converter in `util.ts`.
 - o1js `Actions` is not exported; use `Reducer.initialActionState`.
-- If the competing transaction comes from the same fee payer, a stale transaction fails with both `Incorrect_nonce` and the appState failure. That is correct, not a bug.
+- If the competing transaction comes from the same fee payer, a stale transaction fails with both the fee payer nonce failure and the appState failure. That is correct, not a bug.
 
 **Known gaps (not done, on purpose or not reachable)**
 1. **Custom tokens (PRD R5):** reported as `unsupported`. Needs token id re-derivation for aliased owners, and creating token accounts in the mirror.
@@ -223,3 +238,39 @@ A signed update on an account that is not the fee payer is protected against rep
 5. `next build` downloads Google Fonts, so it needs network. Not packaged for deployment (no Dockerfile, no hosting decision).
 6. The demo chain's private keys are in the repo on purpose (public throwaway keys, hold nothing).
 7. Phase 1 gaps still apply: custom tokens (`unsupported`), real zkApp account from a live chain, timing/delegate end to end, fee payer `validUntil`, size limits.
+
+### Phase 4 (2026-12-17)
+
+**The PRD metric was not met, and cannot be measured today.** "95%+ agreement with the chain on real mainnet transactions" needs each transaction and the account state at the moment it was sent. The mainnet node held 1 zkApp command in its 14-hour window, the devnet node was down, a node serves only current state, and the archive endpoints did not answer. I did not invent a number for it (details and the options to close the gap are in `docs/CONFORMANCE.md`).
+
+**What was measured instead: differential conformance against the Mina ledger** (`packages/core/test/conformance/`). Seeded random scenarios, each run twice: the ledger applies the signed transaction natively to real accounts (reference), and `simulate()` gets the unsigned JSON plus a snapshot. Over **1000 scenarios** (seeds 1-1000):
+
+| | Agreement |
+|---|---|
+| verdict | **100%** (1000/1000) |
+| root failure codes | **99.9%** (999/1000; 1 known difference, below) |
+| diff, when both succeed | **100%** (178/178) |
+
+21 of the 46 known failure codes were produced and matched (preconditions of every kind, every `Update_not_permitted_*` that can be drawn without proofs or tokens, `Overflow`, `Invalid_fee_excess`, network and `validWhile`). Scenario families: payments (new accounts with and without the creation fee, underfunded), app state edits, signature / none / impossible / proof permission variants, vesting accounts, delegate, permissions, uri / symbol / votingFor, nonce increment, state/nonce/balance changed by someone else before the snapshot, fee payer that cannot pay.
+
+**The harness found four bugs in premortem** (all fixed, each now covered):
+1. A stale fee payer nonce was reported as `Incorrect_nonce`; the ledger says `Account_nonce_precondition_unsatisfied`. Renamed, explainer title adapts ("Fee payer nonce is wrong").
+2. When the fee payer cannot pay the fee (and some other fee payer phase failures) the ledger throws an OCaml s-expression (`("Error: File ...: [[0,[[\"Overflow\"]]]]")`), which the parser did not understand, so `simulate()` answered "no verdict". Parser fixed, tested with the real message.
+3. `receiptChainHash` precondition after a nonce increment of the same account in the same transaction: pre-flight said "not evaluated" and removed it, so a transaction the chain rejects was passed. Now left to the ledger copy.
+4. `provedState` precondition after an earlier state edit in the same transaction: same false pass. Now tracked through the transaction (signature edit makes it false, a proof that writes every field makes it true).
+
+**Is the harness able to fail?** Yes: with the earlier replay-protection bug put back, 60 seeds gave verdict 50/60 and codes 38/60, naming `Zkapp_command_replay_check_failed`. The change was reverted.
+
+**Known difference (documented in the report):** a `receiptChainHash` precondition after a nonce increment that is itself *rejected* (permission) is listed as failed too; the transaction fails anyway, so the verdict is right and one extra code appears.
+
+**Limits of this evidence (read before quoting the numbers)**
+- The reference is the same ledger code, reached through o1js 3.1.0. It shares any mistake that is in that code, and it is not mainnet: protocol or version differences to the deployed network are invisible here.
+- The generator is mine. It cannot find what it does not draw: 25 of 46 codes were never produced (tokens, verification keys, `Cancelled`, signed-command and supply codes, creation-fee-in-token and others), nor proofs, actions/events, more than 4 account updates, real zkApp contracts.
+- Fetching and real traffic are not exercised (Phase 1's live mainnet tests cover plain accounts only).
+- 100% on 1000 seeds is a statement about these 1000 scenarios.
+
+**To close the real-data gap** (any one): an archive node or provider with historical account state; our own mainnet node with an archive; or an observer that simulates pending transactions as they appear and records the on-chain outcome later (weeks of mainnet traffic at today's volume, or devnet with a funded account and a deployed zkApp).
+
+**Regression guard:** `conformance.test.ts` replays seeds 1-40 and requires full agreement (about 30 s). Full report: `npx tsx packages/core/test/conformance/report.ts 1 1000 docs/CONFORMANCE.md` (about 7 min). One seed: `npx tsx packages/core/test/conformance/one.ts <seed>`.
+
+**Grant application:** the PRD ties the application to the 95% real-data figure. That figure does not exist yet; the honest package is the demo, the repo and `docs/CONFORMANCE.md` as it is.

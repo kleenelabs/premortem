@@ -34,6 +34,8 @@ Full spec: `docs/PRD.md`. Roadmap and progress: `steps.md`.
 
 The ledger reports an underfunded sender as `Overflow`, and a new account whose creation fee nobody pays as `Invalid_fee_excess`; explainers translate both. `simulate()` returns `status: 'unsupported'` (never `success`) when it cannot judge a transaction, e.g. custom tokens.
 
+A stale fee payer nonce is `Account_nonce_precondition_unsatisfied` (what the ledger says), not `Incorrect_nonce`. The ledger throws an OCaml s-expression for fee payer phase failures; `parseLedgerError` handles it.
+
 Everything the aliasing changes (keys, fee payer nonce, nonce preconditions, ...) must be listed in the result, and aliases mapped back to real keys in all output. Known gaps to handle in Phase 1: custom token id re-derivation, accounts created by the tx, delegate/timing mapping.
 
 Design `SimulationResult` carefully early: CLI, web and MCP all consume it.
@@ -60,6 +62,7 @@ Commands:
 - test: `pnpm test` (offline, about 45 s because it compiles a zkApp and builds proofs); live mainnet tests: `PREMORTEM_NETWORK_TESTS=1 pnpm test`
 - typecheck: `pnpm typecheck`
 - build: `pnpm build` (emits `packages/*/dist`; tests and typecheck use `src` through the `development` export condition)
+- conformance (differential, against the ledger): `npx tsx packages/core/test/conformance/report.ts 1 1000 docs/CONFORMANCE.md`; replay one seed with `.../one.ts <seed>`. Numbers from it are about premortem vs the ledger code, not vs mainnet.
 - web: `pnpm --filter @premortem/web dev` (builds core first), `pnpm --filter @premortem/web build`; `next build` needs network for fonts. Server-side only: o1js never reaches the browser. Custom GraphQL URL needs `PREMORTEM_ALLOW_CUSTOM_URL=1` outside dev.
 - run the CLI: `pnpm premortem check <file> --network devnet` (needs `pnpm build`)
 - run a spike: `npx tsx spikes/<file>.ts` (call `await initializeBindings()` before using `Ledger`)
