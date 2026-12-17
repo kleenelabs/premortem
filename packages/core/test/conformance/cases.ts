@@ -2,7 +2,7 @@
 //   (a) natively on the Mina ledger (real accounts, real signatures, no aliasing)  -> the reference
 //   (b) through simulate() (unsigned JSON + a snapshot of the same state)
 // and verdict, root failure codes and the diff have to agree.
-import { AccountUpdate, Bool, Field, Mina, Permissions, PrivateKey, PublicKey, UInt32, UInt64, initializeBindings } from 'o1js';
+import { AccountUpdate, Bool, Field, Mina, Permissions, PrivateKey, PublicKey, TokenId, UInt32, UInt64, initializeBindings } from 'o1js';
 import { InMemorySource, exclusive, simulate } from '@premortem/core';
 import type { SimulationResult } from '@premortem/core';
 import { parseLedgerError } from '../../src/apply.js';
@@ -42,6 +42,10 @@ export interface Prepared {
   roles: Map<string, Name>;
   pre: Record<Name, View | null>;
   post: Record<Name, View | null>;
+  /** balances of the custom token held by A and C (null: no such account) */
+  token58?: string;
+  preTok: Record<'A' | 'C', string | null>;
+  postTok: Record<'A' | 'C', string | null>;
   truth: { ok: boolean; codes: string[]; internal?: string; feePayerPhase?: boolean };
   skipped?: string;
 }
@@ -108,6 +112,12 @@ async function prepare(seed: number): Promise<Prepared> {
   const delegated = rng.bool(0.3);
   desc.push(`Z state=[${state0}] perms=${JSON.stringify(perms)}${delegated ? ' delegated to C' : ''}${timed ? ' TIMED' : ''}`);
   if (timed) families.add('timed');
+  // a custom token owned by Z, minted before Z's permissions are set (so Z may approve the mints)
+  const tokenWorld = rng.bool(0.35);
+  const tokenId = TokenId.derive(pk('Z'));
+  const tokenA = rng.range(50, 500);
+  const tokenCExists = rng.bool(0.5);
+  const tokenC = rng.range(0, 100);
   const sendSigned = async (fn: () => void, signers: PrivateKey[]) => {
     const t = await Mina.transaction({ sender: seeder, fee: 0 }, async () => fn());
     await t.sign([seeder.key, ...signers]).send();
@@ -126,6 +136,23 @@ async function prepare(seed: number): Promise<Prepared> {
       });
     }
   }, [keys.Z]);
+  if (tokenWorld) {
+    families.add('token');
+    desc.push(`token owned by Z: A holds ${tokenA}${tokenCExists ? `, C holds ${tokenC}` : ', C has no token account'}`);
+    const t = await Mina.transaction({ sender: seeder, fee: 0 }, async () => {
+      AccountUpdate.fundNewAccount(seeder, tokenCExists ? 2 : 1);
+      const owner = AccountUpdate.create(pk('Z'));
+      const a = AccountUpdate.create(pk('A'), tokenId);
+      a.balance.addInPlace(UInt64.from(tokenA));
+      owner.approve(a);
+      if (tokenCExists) {
+        const c = AccountUpdate.create(pk('C'), tokenId);
+        c.balance.addInPlace(UInt64.from(tokenC));
+        owner.approve(c);
+      }
+    });
+    await t.sign([seeder.key]).send();
+  }
   await sendSigned(() => {
     const au = AccountUpdate.createSigned(pk('Z'));
     au.account.permissions.set({
@@ -149,9 +176,10 @@ async function prepare(seed: number): Promise<Prepared> {
   const curBal = Number(curZ.balance.toString());
   const specs: (() => void)[] = [];
   let fundedB = false;
+  let tokenCMade = false;
   const n = rng.range(1, 4);
   for (let i = 0; i < n; i++) {
-    const fam = rng.pick(['pay', 'pay', 'payApp', 'edit', 'edit', 'precond', 'precond', 'precond', 'netpre', 'delegate', 'permChange', 'meta', 'incNonce'] as const);
+    const fam = rng.pick(['pay', 'pay', 'payApp', 'edit', 'edit', 'precond', 'precond', 'precond', 'netpre', 'delegate', 'permChange', 'meta', 'incNonce', ...(tokenWorld ? (['tokenSend', 'tokenSend', 'tokenMint'] as const) : [])] as const);
     families.add(fam);
     if (fam === 'pay') {
       const big = rng.bool(0.15);
@@ -245,6 +273,31 @@ async function prepare(seed: number): Promise<Prepared> {
         desc.push(`validWhile slot in [${lo}, ${hi}] (${good ? 'true' : 'false'})`);
         specs.push(() => AccountUpdate.create(pk('C')).currentSlot.requireBetween(UInt32.from(lo), UInt32.from(hi)));
       }
+    } else if (fam === 'tokenSend') {
+      const over = rng.bool(0.2);
+      const amount = over ? tokenA + rng.range(1, 200) : rng.range(1, Math.max(1, Math.min(tokenA, 100)));
+      const fund = !tokenCExists && !tokenCMade && rng.bool(0.6);
+      if (!tokenCExists) tokenCMade = true;
+      desc.push(`token: A sends ${amount} to C${!tokenCExists ? (fund ? ' (new token account, fee funded)' : ' (new token account, fee NOT funded)') : ''}${over ? ' (more than A holds)' : ''}`);
+      specs.push(() => {
+        if (fund) AccountUpdate.fundNewAccount(pk('A'));
+        const owner = AccountUpdate.create(pk('Z'));
+        const from = AccountUpdate.createSigned(pk('A'), tokenId);
+        from.balance.subInPlace(UInt64.from(amount));
+        const to = AccountUpdate.create(pk('C'), tokenId);
+        to.balance.addInPlace(UInt64.from(amount));
+        owner.approve(from);
+        owner.approve(to);
+      });
+    } else if (fam === 'tokenMint') {
+      const amount = rng.range(1, 300);
+      desc.push(`token: Z mints ${amount} to A`);
+      specs.push(() => {
+        const owner = AccountUpdate.create(pk('Z'));
+        const child = AccountUpdate.create(pk('A'), tokenId);
+        child.balance.addInPlace(UInt64.from(amount));
+        owner.approve(child);
+      });
     } else if (fam === 'permChange') {
       const signed = rng.bool(0.6);
       const to = rng.pick(['none', 'signature', 'impossible'] as const);
@@ -287,7 +340,7 @@ async function prepare(seed: number): Promise<Prepared> {
     unsignedJson = tx.toJSON();
     signedJson = tx.sign([keys.A, keys.Z, keys.C, keys.B]).toJSON();
   } catch (e) {
-    return { seed, families: [...families], desc, unsignedJson: '', source: undefined as any, roles, pre: null as any, post: null as any, truth: { ok: false, codes: [] }, skipped: `could not build the transaction: ${(e as Error).message.slice(0, 120)}` };
+    return { seed, families: [...families], desc, unsignedJson: '', source: undefined as any, roles, pre: null as any, post: null as any, preTok: { A: null, C: null }, postTok: { A: null, C: null }, truth: { ok: false, codes: [] }, skipped: `could not build the transaction: ${(e as Error).message.slice(0, 120)}` };
   }
 
   // ---- something else may happen before the snapshot (the product's main use case)
@@ -337,6 +390,19 @@ async function prepare(seed: number): Promise<Prepared> {
     }
   }
 
+  const preTok: Record<'A' | 'C', string | null> = { A: null, C: null };
+  if (tokenWorld) {
+    for (const nm of ['A', 'C'] as const) {
+      try {
+        const acc = Mina.getAccount(pk(nm), tokenId);
+        source.set(pk(nm).toBase58(), acc, TokenId.toBase58(tokenId));
+        preTok[nm] = acc.balance.toString();
+      } catch {
+        /* no token account */
+      }
+    }
+  }
+
   // ---- the reference: the ledger applies the signed transaction natively
   let truth: Prepared['truth'];
   try {
@@ -357,7 +423,17 @@ async function prepare(seed: number): Promise<Prepared> {
       post[nm] = null;
     }
   }
-  return { seed, families: [...families], desc, unsignedJson, source, roles, pre, post, truth };
+  const postTok: Record<'A' | 'C', string | null> = { A: null, C: null };
+  if (tokenWorld) {
+    for (const nm of ['A', 'C'] as const) {
+      try {
+        postTok[nm] = Mina.getAccount(pk(nm), tokenId).balance.toString();
+      } catch {
+        /* no token account */
+      }
+    }
+  }
+  return { seed, families: [...families], desc, unsignedJson, source, roles, pre, post, token58: tokenWorld ? TokenId.toBase58(tokenId) : undefined, preTok, postTok, truth };
 }
 
 function diffAgreement(p: Prepared, sim: SimulationResult): { agrees: boolean; notes: string[] } {
@@ -384,9 +460,29 @@ function diffAgreement(p: Prepared, sim: SimulationResult): { agrees: boolean; n
     }
     if (m.size) want.set(nm, m);
   }
+  for (const nm of ['A', 'C'] as const) {
+    const a = p.preTok[nm];
+    const b = p.postTok[nm];
+    if (b !== null && b !== a) {
+      const m = want.get(nm) ?? new Map<string, string>();
+      m.set('token.balance', b);
+      want.set(nm, m);
+    }
+  }
   for (const d of sim.diff) {
     const nm = p.roles.get(d.publicKey);
     if (!nm) continue;
+    if (d.tokenId !== 'wSHV2S4qX9jFsLjQo8r1BsMLH2ZRKsZx6EJd1sbozGPieEC4Jf') {
+      if (d.tokenId === p.token58) {
+        const ch = d.changes.find((c) => c.field === 'balance');
+        if (ch) {
+          const m = got.get(nm) ?? new Map<string, string>();
+          m.set('token.balance', ch.after ?? '');
+          got.set(nm, m);
+        }
+      }
+      continue;
+    }
     const m = new Map<string, string>();
     for (const c of d.changes) {
       if (c.field === 'balance' || c.field === 'nonce') m.set(c.field, c.after ?? '');
