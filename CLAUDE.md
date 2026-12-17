@@ -60,6 +60,7 @@ Commands:
 - test: `pnpm test` (offline, about 45 s because it compiles a zkApp and builds proofs); live mainnet tests: `PREMORTEM_NETWORK_TESTS=1 pnpm test`
 - typecheck: `pnpm typecheck`
 - build: `pnpm build` (emits `packages/*/dist`; tests and typecheck use `src` through the `development` export condition)
+- web: `pnpm --filter @premortem/web dev` (builds core first), `pnpm --filter @premortem/web build`; `next build` needs network for fonts. Server-side only: o1js never reaches the browser. Custom GraphQL URL needs `PREMORTEM_ALLOW_CUSTOM_URL=1` outside dev.
 - run the CLI: `pnpm premortem check <file> --network devnet` (needs `pnpm build`)
 - run a spike: `npx tsx spikes/<file>.ts` (call `await initializeBindings()` before using `Ledger`)
 

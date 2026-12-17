@@ -113,18 +113,18 @@ Decisions
 - **Custom GraphQL URL is an SSRF risk on a hosted server.** Off unless `PREMORTEM_ALLOW_CUSTOM_URL=1` (on in `next dev`); private, loopback and link-local addresses are blocked unless `PREMORTEM_ALLOW_PRIVATE_ENDPOINTS=1` (on in `next dev`).
 - Examples run on a small **built-in demo chain** (deterministic accounts, no proofs), labeled "demo chain", because the example transactions cannot exist on mainnet.
 
-- [ ] 3.0 Core: `onProgress` stage callback in `simulate()`
-- [ ] 3.1 Scaffold `packages/web` (Next 16, fonts, tokens/CSS ported, theme toggle without flash)
-- [ ] 3.2 Server: input validation + size cap, endpoint policy (SSRF), in-flight cap, NDJSON streaming, demo chain
-- [ ] 3.3 Client lib (pure, tested): tx validation messages, summary splitting, expected/actual split, account update detail, JSON snippet locator, trace builder, MINA formatting
-- [ ] 3.4 Components: TxInput, NetworkSelect, StageProgress, VerdictBanner (+trace), FailureCard, ExpectedActual, AccountUpdateTree/Row, chips, KeyChip, DiffTable, TransparencyPanel, ErrorState, Sidebar, Rail
-- [ ] 3.5 Behaviour from the interaction notes: failure ⇄ tree jump and flash, folding, keyboard shortcuts, focus and `aria-live`, reduced motion
-- [ ] 3.6 Screens: empty, invalid, running, failed (one / several), success, no verdict, network error, unexpected error; desktop and mobile; light and dark
-- [ ] 3.7 Tests: lib units, route handler (validation, policy, streaming, errors), build passes
-- [ ] 3.8 Run it for real and look at it (browser), against the demo chain and live mainnet
-- [ ] 3.9 Phase 3 summary, then stop for review
+- [x] 3.0 Core: `onProgress` stage callback in `simulate()`
+- [x] 3.1 Scaffold `packages/web` (Next 16, fonts, tokens/CSS ported, theme toggle without flash)
+- [x] 3.2 Server: input validation + size cap, endpoint policy (SSRF), in-flight cap, NDJSON streaming, demo chain
+- [x] 3.3 Client lib (pure, tested): tx validation messages, summary splitting, expected/actual split, account update detail, JSON snippet locator, trace builder, MINA formatting
+- [x] 3.4 Components: TxInput, NetworkSelect, StageProgress, VerdictBanner (+trace), FailureCard, ExpectedActual, AccountUpdateTree/Row, chips, KeyChip, DiffTable, TransparencyPanel, ErrorState, Sidebar, Rail
+- [x] 3.5 Behaviour from the interaction notes: failure ⇄ tree jump and flash, folding, keyboard shortcuts, focus and `aria-live`, reduced motion
+- [x] 3.6 Screens: empty, invalid, running, failed (one / several), success, no verdict, network error, unexpected error; desktop and mobile; light and dark
+- [x] 3.7 Tests: lib units, route handler (validation, policy, streaming, errors), build passes
+- [x] 3.8 Run it for real and look at it (browser), against the demo chain and live mainnet
+- [x] 3.9 Phase 3 summary, then stop for review
 
-Accept: demo with real devnet transactions. (Devnet: see open items. Live mainnet and the demo chain are what can be shown.)
+Accept: demo with real devnet transactions. **Partly met:** shown on the built-in demo chain and on live mainnet; not on devnet (no funded devnet account, the devnet node is flaky).
 
 ## Phase 4: Validation (3-4 days)
 Outline: test set from real mainnet txs, conformance report. Accept: 95%+ agreement.
@@ -200,3 +200,25 @@ Outline: tx hash -> JSON via public archive/explorer API.
 3. The optional "machine-readable result" step in the example runs the simulation a second time.
 4. Phase 1 gaps still apply: custom tokens, real zkApp account from the chain, timing/delegate end to end, fee payer `validUntil`, size limits.
 5. Version is `0.0.0` and the packages are private.
+
+### Phase 3 (2026-12-17)
+
+**Done.** `@premortem/web` (Next.js 16 App Router, React 19): paste a tx, pick a network, see the verdict. Every state of the design exists: input, invalid input, running, failed (one or several causes), success with the diff, no verdict, network error, unexpected error; light and dark; mobile layout under 900 px.
+
+- **Server:** `POST /api/simulate` streams NDJSON (`stage`, then `result` or `error`), so the running screen shows the real stages. No logging of the transaction, `Cache-Control: no-store`, body limit 1 MB, at most 6 simulations running or waiting (more get 429). o1js loads fine in the production build (`serverExternalPackages`).
+- **Custom GraphQL URL is off on a hosted server** (SSRF) unless `PREMORTEM_ALLOW_CUSTOM_URL=1`; on in `next dev`. Even then names are resolved and private, loopback, link-local and metadata addresses are refused unless `PREMORTEM_ALLOW_PRIVATE_ENDPOINTS=1` (also on in dev).
+- **Examples** run on a built-in demo chain (deterministic accounts, no proofs), labeled "demo chain". Four of them: would succeed, stale app state, not enough permission, several problems (nonce + stale state + creation fee + permission). `pnpm --filter @premortem/web examples` regenerates them.
+- **Design implemented as drawn:** verdict banner with the ECG trace, failure cards with expected vs actual and the JSON snippet that points at the cause, "Also cancelled" chips, account update tree with folding and per-row details, failure ⇄ tree jump and flash, transparency panel, tabs (pre-flight checks, raw JSON with copy and download), sidebar call tree and problems list, right rail. The design's CSS was ported as is; no Tailwind.
+- **Tests:** 208 offline tests pass in total (web: client helpers, endpoint policy, handler including the four examples simulated for real on the demo chain). Production build run and the API exercised with curl (all four examples, live mainnet, error paths, headers). The failed-with-four-problems screen was looked at in a real browser in light, dark and a narrow window.
+
+**Bug found by the examples and fixed in core (a Phase 1 gap)**
+A signed update on an account that is not the fee payer is protected against replay by "increment nonce + nonce precondition". Pre-flight used to remove the nonce precondition, so the ledger reported a false `Zkapp_command_replay_check_failed`. Now the precondition is checked in pre-flight and moved to the mirror's nonce (reported as a normalization). Two regression tests.
+
+**Not done / caveats**
+1. **UI components have no automated tests** (no DOM test environment). Only the helpers behind them are unit tested. In the browser I checked the failed screen only; success, no verdict, network error, unexpected error and the running screen were not looked at (the data paths behind them are tested).
+2. Not shown on **devnet**.
+3. Cancel stops the browser stream; the server keeps working on that simulation until it finishes. There is no per-IP rate limit and no overall timeout, only the in-flight cap. A hosted deployment needs both, plus egress filtering (a DNS answer that changes between the check and the fetch is not covered).
+4. Keyboard: ⌘/Ctrl+N may be reserved by some browsers; the button stays the main path. The mobile check ran at a 487 px viewport (Chrome's minimum window), not 390.
+5. `next build` downloads Google Fonts, so it needs network. Not packaged for deployment (no Dockerfile, no hosting decision).
+6. The demo chain's private keys are in the repo on purpose (public throwaway keys, hold nothing).
+7. Phase 1 gaps still apply: custom tokens (`unsupported`), real zkApp account from a live chain, timing/delegate end to end, fee payer `validUntil`, size limits.
