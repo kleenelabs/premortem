@@ -1,0 +1,25 @@
+{
+  "name": "@premortem/web",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22.19.5" },
+  "scripts": {
+    "dev": "pnpm -C ../core build && next dev",
+    "build": "pnpm -C ../core build && next build",
+    "start": "next start",
+    "typecheck": "pnpm -C ../core build && tsc --noEmit -p .",
+    "examples": "tsx scripts/make-examples.ts"
+  },
+  "dependencies": {
+    "@premortem/core": "workspace:*",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0"
+  }
+}
