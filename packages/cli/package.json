@@ -1,0 +1,16 @@
+{
+  "name": "@premortem/cli",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "Simulate a Mina zkApp transaction against real chain state before sending it, and explain why it would fail.",
+  "bin": { "premortem": "./bin/premortem.js" },
+  "main": "./dist/index.js",
+  "files": ["bin", "dist"],
+  "engines": { "node": ">=22.19.5" },
+  "scripts": { "build": "tsc -b tsconfig.build.json" },
+  "dependencies": {
+    "@premortem/core": "workspace:*"
+  }
+}
