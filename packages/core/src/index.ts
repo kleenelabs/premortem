@@ -28,7 +28,8 @@ export { findTransaction, looksLikeHash, FRONTIER_BLOCKS } from './lookup.js';
 export type { FoundTransaction } from './lookup.js';
 export type { GraphqlZkappCommand } from './graphql.js';
 export { GraphqlSource, InMemorySource, loadNetworks, resolveEndpoints } from './source.js';
-export { ALL_CODES, registeredCodes } from './explain/index.js';
+export { ALL_CODES, registeredCodes, describeCode } from './explain/index.js';
+export type { CodeDescription } from './explain/index.js';
 export { formatMina, shortKey } from './util.js';
 
 export interface SimulateOptions {

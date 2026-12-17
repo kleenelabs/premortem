@@ -206,7 +206,9 @@ function notPermitted(code: string, title: string, permission: string, what: str
         : 'The update is authorized differently from what the permission requires, or the permission changed after the transaction was built.',
       fix: impossible
         ? 'This account cannot do this anymore. Use a different account, or redeploy with a looser permission.'
-        : `Authorize the update with ${need}${extraFix ? '. ' + extraFix : ''}.`,
+        : perm
+          ? `Authorize the update with ${need}${extraFix ? '. ' + extraFix : ''}.`
+          : "Authorize the update the way the account's permission requires (signature, proof or none), or change that permission first if it still allows that.",
     };
   });
 }
