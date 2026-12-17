@@ -32,11 +32,11 @@ Full spec: `docs/PRD.md`. Roadmap and progress: `steps.md`.
 - **Pre-flight layer (JS):** needed regardless: nonce, actionState, provedState, receiptChainHash preconditions cannot be mirrored.
 - **Approach B (JS re-implementation) / C (Lightnet):** fallbacks, not needed so far.
 
-The ledger reports an underfunded sender as `Overflow`, and a new account whose creation fee nobody pays as `Invalid_fee_excess`; explainers translate both. `simulate()` returns `status: 'unsupported'` (never `success`) when it cannot judge a transaction, e.g. custom tokens.
+The ledger reports an underfunded sender as `Overflow`, and a new account whose creation fee nobody pays as `Invalid_fee_excess`; explainers translate both. `simulate()` returns `status: 'unsupported'` (never `success`) when it cannot judge a transaction, e.g. a custom token whose owner does not take part in the transaction.
 
 A stale fee payer nonce is `Account_nonce_precondition_unsatisfied` (what the ledger says), not `Incorrect_nonce`. The ledger throws an OCaml s-expression for fee payer phase failures; `parseLedgerError` handles it.
 
-Everything the aliasing changes (keys, fee payer nonce, nonce preconditions, ...) must be listed in the result, and aliases mapped back to real keys in all output. Known gaps to handle in Phase 1: custom token id re-derivation, accounts created by the tx, delegate/timing mapping.
+Everything the aliasing changes (keys, fee payer nonce, nonce preconditions, ...) must be listed in the result, and aliases mapped back to real keys in all output. Custom tokens: the alias token id is derived from the alias of the owner; token accounts are minted into the mirror by an owner-approved child update, before the owner's real permissions are set.
 
 Design `SimulationResult` carefully early: CLI, web and MCP all consume it.
 

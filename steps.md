@@ -274,3 +274,24 @@ A signed update on an account that is not the fee payer is protected against rep
 **Regression guard:** `conformance.test.ts` replays seeds 1-40 and requires full agreement (about 30 s). Full report: `npx tsx packages/core/test/conformance/report.ts 1 1000 docs/CONFORMANCE.md` (about 7 min). One seed: `npx tsx packages/core/test/conformance/one.ts <seed>`.
 
 **Grant application:** the PRD ties the application to the 95% real-data figure. That figure does not exist yet; the honest package is the demo, the repo and `docs/CONFORMANCE.md` as it is.
+
+### Phase 4b: real data (2026-12-17)
+
+Question asked: is the project finished, and can we test with real data? **Not finished:** Phase 5 (MCP) and Phase 6 (load by hash) are not built, and the PRD's real-data metric is still unmeasured. Real-data work done:
+
+- **Real zkApp accounts mirror exactly.** Three real mainnet accounts (a plain one, two zkApps with verification keys, filled appState and `proof` / `either` / `impossible` permissions) and one real **token account that is itself a zkApp** were fetched through `GraphqlSource` and mirrored with **0 mismatches** on balance, appState, permissions, verification key hash, uri, symbol, delegate, timing, votingFor. This closes the Phase 1 gap "real zkApp account from a live chain".
+- **A real mainnet zkApp transaction** (block 582372: two proof updates, a signed update, a custom token) goes through the whole pipeline. It uses a custom token, which exposed that the engine had to support them, so:
+- **Custom tokens are supported** when the token is owned by an account that takes part in the transaction and its parent is the default token. The alias token id is `derive(alias owner)`; token accounts (fields, balance, permissions) are minted into the mirror by an owner-approved child update, before the owner's real permissions are set. Otherwise the result stays `unsupported` with the reason. Conformance now includes token transfers, mints, overdrafts and new token accounts with and without the creation fee (325 of 1000 scenarios): verdict 100%.
+- **GraphQL command -> `tx.toJSON()` mapper** (`transactionFromGraphql`). The node's shape is almost identical, so this is small. It is the first half of PRD Phase 6; looking a transaction up by hash is not built.
+- **Recorded real fixture**: `packages/core/test/fixtures/real/mainnet-token-tx.json` (the command plus the 5 raw node responses) and `real-data.test.ts` replay it offline through the real `GraphqlSource` parsing.
+
+**What the real replay does and does not prove.** The transaction was applied on chain 148 blocks earlier, and the state has moved. Replaying it now correctly fails, for exactly the right reasons, each checked by hand: fee payer nonce 7 vs 8; its slot window `1058400..1058484` is past (chain at `1059078`); the token account's nonce moved on; the transaction paid the creation fee of a token account that exists now (`Invalid_fee_excess`); and the account it initialised now requires a proof (`Update_not_permitted_app_state`). That shows real data (proofs, tokens, zkApp accounts, real GraphQL responses) is handled without crashing or inventing results. It does **not** show agreement with the chain: the state at send time is unknown, so there is nothing to compare the verdict to.
+
+**What real data told us about the network.** In 290 blocks (about 14 hours) mainnet had exactly one zkApp command. Real zkApp traffic is too thin to build a conformance set from mainnet; devnet (with a funded account and a deployed zkApp) or an archive source is needed.
+
+**Conformance after tokens (1000 scenarios):** verdict 100%, root codes 99.8% (998/1000; the two differences are the documented `receiptChainHash` after a rejected nonce increment), diff 100% (153/153).
+
+**Still open**
+- Phase 5 (MCP), Phase 6 (by hash: node lookup of included transactions only reaches the ~14-hour frontier).
+- PRD real-data metric (needs historical state or devnet traffic).
+- Tokens whose owner is not in the transaction, or whose parent is not the default token; verification-key and some token codes in conformance; actions/events; hosting.

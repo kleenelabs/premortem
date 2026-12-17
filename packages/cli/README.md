@@ -40,7 +40,7 @@ premortem check <file|-> --network <mainnet|devnet|url> [--json] [--verbose] [--
 |---|---|
 | `0` | The transaction would succeed. |
 | `1` | The transaction would fail. The reason is printed. |
-| `2` | **Tool error, or no verdict.** Bad input, unreachable network, or a transaction premortem cannot judge (`unsupported`, e.g. custom tokens). |
+| `2` | **Tool error, or no verdict.** Bad input, unreachable network, or a transaction premortem cannot judge (`unsupported`, e.g. a custom token whose owner does not take part in the transaction). |
 
 In CI, treat `2` like `1`. "I could not tell" must never turn a pipeline green.
 
@@ -74,4 +74,4 @@ See [`examples/github-actions/premortem.yml`](../../examples/github-actions/prem
 
 ## Known limits
 
-Custom token transactions return `unsupported` (exit 2). Only plain accounts were verified against the live network so far; fee payer `validUntil` and transaction size limits are not checked. See `steps.md`.
+Custom tokens work when the token's owner account takes part in the transaction and its parent is the default token (the usual case); other custom-token transactions return `unsupported` (exit 2). Only plain accounts were verified against the live network so far; fee payer `validUntil` and transaction size limits are not checked. See `steps.md`.
