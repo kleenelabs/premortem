@@ -5,7 +5,7 @@ Legend: `[ ]` todo, `[x]` done. Phase 0 is detailed; later phases are outlines a
 
 ## Open items (need user input)
 
-- [ ] **S2 target account (blocked, devnet faucet returned broadcast-error twice; fund `B62qj5K7rxK2hLEnHCuigzxvCbGQhVvFtSwojr6RB3xb8qf44wHksLe` manually if S2 is revived):** does the user have a real devnet zkApp address to mirror? If not, deploy a small zkApp on devnet (needs devnet test MINA from the faucet).
+- [x] **S2 target account:** done 2026-12-18: a throwaway deployer was funded by the user from their wallet (the faucet failed) and `MirrorTarget` was deployed on devnet. See `docs/DEVNET.md`.
 - [ ] **Network endpoints:** find mainnet/devnet GraphQL + archive URLs in official Mina / o1Labs docs. Ask the user if not found.
 - [ ] **npm names:** check whether `premortem` / `@premortem` are free; if not, pick another scope.
 - [ ] **Git:** who makes the first commit (repo has no commits yet).
@@ -322,3 +322,12 @@ Question asked: is the project finished, and can we test with real data? **Not f
 - Hash lookup cannot reach transactions older than about 14 hours (no archive source). The MCP tool and the CLI say so.
 - A bug the compiler, not the tests, caught: a template string in the conformance report generator had unescaped backticks since an earlier commit (the file is not loaded by the test suite). Fixed in its own commit. Root typecheck now runs after every change to catch this class.
 - Phases left: only the devnet run (deploy a zkApp, send transactions, compare) and the PRD metric that depends on it, then hosting.
+
+### Devnet run (2026-12-18)
+
+Deployed `MirrorTarget` to devnet and ran 15 cases: simulate first, send for real, compare with the chain. **Verdict 15/15, failure codes 6/6.** Details, method and caveats: `docs/DEVNET.md`.
+
+- Found and fixed: `simulate()` left o1js' active network on the scratch chain (a later `tx.send()` went to the wrong chain); the node's `account: null` answers (`GraphqlSource` now confirms "not found" up to 3 times); the chain's `Account_app_state_<N>_...` spelling (`canonicalCode`).
+- Gap found and closed: the node's pool refuses a fee below 0.001 MINA, which the ledger replay cannot see. New pre-flight code `Fee_below_pool_minimum`. That row agrees because the check was added after seeing it; the 999,999 vs 1,000,000 rows are the independent test of the threshold.
+- Not proven: 15 cases and 6 ledger codes are not the PRD's 95% metric. The devnet node used comes from Auro's status page, not official docs, and was flaky.
+- Still open: hosting prep, UI visual checks, 25/46 codes without conformance scenarios, npm names, mainnet endpoint confirmation, MCP not added to the user's Claude Code config.

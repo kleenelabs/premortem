@@ -19,6 +19,7 @@ Full spec: `docs/PRD.md`. Roadmap and progress: `steps.md`.
 - **Pin o1js to exactly `3.1.0`** (no `^`, no `~`). Node `>=22.19.5`, recorded in `.nvmrc`. Check the real `engines` field after install; if it differs from the PRD, tell the user.
 - **Verify o1js assumptions yourself before writing code on top of them.** The PRD's o1js findings came from reading the package once. Read the real files under `node_modules/o1js/dist/node/lib/mina/v1/` (`local-blockchain.js`, `transaction-validation.js`, `errors.js`, `fetch.d.ts`) and the `Ledger` type definitions. Record any mismatch in `spikes/SPIKE_RESULTS.md`.
 - **Never invent network endpoints.** Take mainnet/devnet GraphQL and archive URLs from official Mina / o1Labs docs, keep them in a config file, never hardcode them in logic. If you cannot find one, ask the user.
+- The devnet GraphQL endpoint in `config/networks.json` (Auro) comes from Auro's status page, not official docs; the user approved it on 2026-12-18. Say so if asked. Devnet run and caveats: `docs/DEVNET.md`.
 - **Never hide normalizations.** Anything changed on the copy applied to the ledger (nonce, actionState, provedState, receiptChainHash preconditions, etc.) must appear in the result report, marked as "checked in pre-flight". Same for "proofs are assumed valid, not verified".
 - **User data is not stored.** Transaction JSON stays in memory for the duration of the request only.
 - o1js 3.1.0 has **32** appState fields (not 8) and more than 39 failure codes; do not hardcode the PRD numbers.
@@ -32,7 +33,9 @@ Full spec: `docs/PRD.md`. Roadmap and progress: `steps.md`.
 - **Pre-flight layer (JS):** needed regardless: nonce, actionState, provedState, receiptChainHash preconditions cannot be mirrored.
 - **Approach B (JS re-implementation) / C (Lightnet):** fallbacks, not needed so far.
 
-The ledger reports an underfunded sender as `Overflow`, and a new account whose creation fee nobody pays as `Invalid_fee_excess`; explainers translate both. `simulate()` returns `status: 'unsupported'` (never `success`) when it cannot judge a transaction, e.g. a custom token whose owner does not take part in the transaction.
+The ledger reports an underfunded sender as `Overflow`, and a new account whose creation fee nobody pays as `Invalid_fee_excess`; explainers translate both. The pool is not the ledger: a fee below 0.001 MINA is refused by the node before any block, so pre-flight raises `Fee_below_pool_minimum` (found on devnet). Other pool rules are not modelled. `simulate()` restores o1js' previous active network instance when it finishes.
+
+`simulate()` returns `status: 'unsupported'` (never `success`) when it cannot judge a transaction, e.g. a custom token whose owner does not take part in the transaction.
 
 A stale fee payer nonce is `Account_nonce_precondition_unsatisfied` (what the ledger says), not `Incorrect_nonce`. The ledger throws an OCaml s-expression for fee payer phase failures; `parseLedgerError` handles it.
 
