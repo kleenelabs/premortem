@@ -306,3 +306,29 @@ describe('simulate: serialization', () => {
   });
 });
 
+
+describe('simulate: leaves the global o1js network alone', () => {
+  // simulate() runs on a scratch LocalBlockchain. If it stayed the active instance, a caller that simulates and then
+  // calls tx.send() in the same process would send to the scratch chain instead of the real network.
+  it('restores the active instance after a successful run', async () => {
+    const before = Mina.activeInstance;
+    const r = await simulate(await buildPayment(w), { source: w.snapshot() });
+    expect(r.status).toBe('success');
+    expect(Mina.activeInstance).toBe(before);
+  });
+
+  it('restores the active instance after a run that finds a failure', async () => {
+    const before = Mina.activeInstance;
+    const { json } = await buildPaymentToNewAccount(w, { fundFee: false });
+    const r = await simulate(json, { source: w.snapshot() });
+    expect(r.status).toBe('failed');
+    expect(Mina.activeInstance).toBe(before);
+  });
+
+  it('restores the active instance when the run throws', async () => {
+    const before = Mina.activeInstance;
+    await expect(simulate('{"not":"a transaction"}', { source: w.snapshot() })).rejects.toBeInstanceOf(PremortemError);
+    expect(Mina.activeInstance).toBe(before);
+  });
+});
+

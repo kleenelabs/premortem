@@ -1,4 +1,4 @@
-import { initializeBindings } from 'o1js';
+import { Mina, initializeBindings } from 'o1js';
 import { AliasMap } from './alias.js';
 import { applyOnMirror } from './apply.js';
 import { computeDiff } from './diff.js';
@@ -28,7 +28,7 @@ export { findTransaction, looksLikeHash, FRONTIER_BLOCKS } from './lookup.js';
 export type { FoundTransaction } from './lookup.js';
 export type { GraphqlZkappCommand } from './graphql.js';
 export { GraphqlSource, InMemorySource, loadNetworks, resolveEndpoints } from './source.js';
-export { ALL_CODES, registeredCodes, describeCode } from './explain/index.js';
+export { ALL_CODES, registeredCodes, describeCode, canonicalCode } from './explain/index.js';
 export type { CodeDescription } from './explain/index.js';
 export { formatMina, shortKey } from './util.js';
 
@@ -77,7 +77,17 @@ export async function simulateByHash(hash: string, opts: SimulateOptions & { net
 export const exclusive = serialized;
 
 export function simulate(tx: string | object, opts: SimulateOptions = {}): Promise<SimulationResult> {
-  return serialized(() => simulateNow(tx, opts));
+  return serialized(async () => {
+    // The mirror and apply stages make a scratch LocalBlockchain the active o1js network. Put the caller's network
+    // back whatever happens: otherwise a later Mina.transaction() or tx.send() in the same process would silently
+    // go to the scratch chain instead of the real one.
+    const previous = Mina.activeInstance;
+    try {
+      return await simulateNow(tx, opts);
+    } finally {
+      Mina.setActiveInstance(previous);
+    }
+  });
 }
 
 async function simulateNow(input: string | object, opts: SimulateOptions): Promise<SimulationResult> {

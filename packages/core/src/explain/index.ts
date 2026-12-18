@@ -57,11 +57,22 @@ export interface CodeDescription {
 const canon = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 
 /**
+ * The chain spells the app state precondition failure with the field index (`Account_app_state_3_precondition_unsatisfied`).
+ * The ledger code that o1js runs, and premortem, use one code and carry the index as detail. This maps the chain's
+ * spelling to ours; every other code is returned unchanged.
+ */
+export function canonicalCode(code: string): { code: string; index?: number } {
+  const m = /^Account_app_state_(\d+)_precondition_unsatisfied$/i.exec(code.trim());
+  return m ? { code: 'Account_app_state_precondition_unsatisfied', index: Number(m[1]) } : { code: code.trim() };
+}
+
+/**
  * What a failure code means, without a transaction: for a code copied from a node, an explorer or a log.
  * Accepts any capitalisation and `-` or spaces for `_`, and ignores a trailing detail such as `(0)`.
  */
 export function describeCode(input: string): CodeDescription {
-  const wanted = canon(input.replace(/[([{].*$/, ''));
+  const { code: given, index: fieldIndex } = canonicalCode(input.replace(/[([{].*$/, ''));
+  const wanted = canon(given);
   const code = ALL_CODES.find((c) => canon(c) === wanted);
   if (!code) {
     const words = wanted.split('_').filter((w) => w.length > 2);
@@ -88,5 +99,6 @@ export function describeCode(input: string): CodeDescription {
     likelyCause = 'A send has no matching receive, a receive has no matching send, or the transaction creates a new account and nobody pays its 1 MINA creation fee.';
     fix = 'Make the balance changes cancel out, and use AccountUpdate.fundNewAccount(feePayer) for every account the transaction creates.';
   }
-  return { code, known: true, title, meaning: MEANINGS[code] ?? title, likelyCause, fix, suggestions: [] };
+  const meaning = (MEANINGS[code] ?? title) + (fieldIndex !== undefined ? ` The chain reported it for app state field ${fieldIndex}.` : '');
+  return { code, known: true, title, meaning, likelyCause, fix, suggestions: [] };
 }
