@@ -1,10 +1,13 @@
 {
   "_comment": "Endpoints live here, never in logic. See `status` and `source` per entry. Re-verify before relying on them.",
   "devnet": {
-    "graphql": ["https://api.minascan.io/node/devnet/v1/graphql"],
+    "graphql": [
+      "https://mina-devnet-graphql.aurowallet.com/graphql",
+      "https://api.minascan.io/node/devnet/v1/graphql"
+    ],
     "archive": ["https://api.minascan.io/archive/devnet/v1/graphql"],
-    "source": "URL appears in o1js 3.1.0 JSDoc (fetch.js) and the o1Labs deployment guide (docs.o1labs.org/o1js/zkapps/deployment).",
-    "status": "node: intermittent (3 of 4 probes OK on 2026-12-17, others time out). archive: no response in 3 probes.",
+    "source": "Minascan URL appears in o1js 3.1.0 JSDoc (fetch.js) and the o1Labs deployment guide (docs.o1labs.org/o1js/zkapps/deployment). Auro Wallet URL is from Auro's status page (status.aurowallet.com), NOT from official Mina/o1Labs docs: user approved adding it on 2026-12-18.",
+    "status": "minascan node: intermittent on 2026-12-17, stuck in BOOTSTRAP / timing out on 2026-12-18. auro node: SYNCED, 0.3 s on 2026-12-18. archive: no response in 3 probes.",
     "networkId": "testnet"
   },
   "mainnet": {
