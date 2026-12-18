@@ -332,3 +332,40 @@ describe('simulate: leaves the global o1js network alone', () => {
   });
 });
 
+
+describe('simulate: pool minimum fee', () => {
+  // The node's transaction pool refuses a fee below the minimum before the ledger sees the transaction (seen on
+  // devnet: 100 nanomina -> "Insufficient fee"). The ledger replay alone would call such a transaction a success.
+  const withFee = async (fee: string) => {
+    const tx: any = structuredClone(await buildPayment(w));
+    tx.feePayer.body.fee = fee;
+    return tx;
+  };
+
+  it('fails a fee below the pool minimum with its own code, as a pre-flight finding', async () => {
+    const r = await simulate(await withFee('100'), { source: w.snapshot() });
+    expect(r.status).toBe('failed');
+    const f = r.failures.find((x) => x.code === 'Fee_below_pool_minimum')!;
+    expect(f).toBeDefined();
+    expect(f.origin).toBe('preflight');
+    expect(f.accountUpdate).toBe('fee-payer');
+    expect(f.explanation.summary).toMatch(/Insufficient fee/);
+    expect(r.preflight.find((c) => c.kind === 'fee minimum')?.passed).toBe(false);
+  });
+
+  it('accepts a fee exactly at the minimum', async () => {
+    const r = await simulate(await withFee('1000000'), { source: w.snapshot() });
+    expect(r.status).toBe('success');
+    expect(r.preflight.find((c) => c.kind === 'fee minimum')?.passed).toBe(true);
+  });
+
+  it('one nanomina below the minimum fails', async () => {
+    const r = await simulate(await withFee('999999'), { source: w.snapshot() });
+    expect(r.failures.map((f) => f.code)).toContain('Fee_below_pool_minimum');
+  });
+
+  it('is reported even when the fee payer does not exist on the network', async () => {
+    const r = await simulate(await withFee('0'), { source: w.snapshot({ without: [w.P] }) });
+    expect(r.failures.map((f) => f.code)).toEqual(expect.arrayContaining(['Fee_below_pool_minimum', 'Fee_payer_not_found']));
+  });
+});

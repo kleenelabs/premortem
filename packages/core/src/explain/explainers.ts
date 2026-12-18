@@ -1,6 +1,7 @@
 import type { Explanation } from '../types.js';
 import { DEFAULT_TOKEN_ID } from '../types.js';
 import { plain, shortKey } from '../util.js';
+import { MIN_POOL_FEE } from '../preflight.js';
 import { ALL_CODES } from './codes.js';
 import { ExplainContext, auAuthorization, authName, balanceChangeOf, inRange, labelOf, mina, range } from './helpers.js';
 
@@ -394,6 +395,16 @@ def('Fee_payer_not_found', 'Fee payer account not found', (ctx) => ({
   likelyCause: 'The account was never funded on this network, or you are on the wrong network (devnet vs mainnet).',
   fix: 'Fund the fee payer on this network or check the network option.',
 }));
+def('Fee_below_pool_minimum', 'Fee below the pool minimum', (ctx) => {
+  const fee = BigInt(ctx.tx.feePayer.body.fee);
+  return {
+    summary: `The fee is ${mina(fee.toString())}, below the ${mina(MIN_POOL_FEE.toString())} a node's transaction pool accepts. The node refuses it on submission ("Insufficient fee"), so it never reaches a block.`,
+    expected: `fee >= ${mina(MIN_POOL_FEE.toString())}`,
+    actual: mina(fee.toString()),
+    likelyCause: 'The fee was set to a tiny or zero value (nanomina instead of MINA, or no fee set).',
+    fix: 'Rebuild the transaction with a higher fee. Wallets default to 0.1 MINA.',
+  };
+});
 def('Overflow', 'Arithmetic overflow (usually: not enough balance)', (ctx) => {
   // The ledger reports "balance too low" for zkApp account updates and fees as Overflow.
   const bal = ctx.account ? BigInt((ctx.account as any).balance.toString()) : 0n;

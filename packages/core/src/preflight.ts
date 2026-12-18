@@ -5,6 +5,13 @@ import { AccountUpdateRef, ChainAccount, DEFAULT_TOKEN_ID, Normalization, Prefli
 import { shortKey } from './util.js';
 
 /**
+ * Minimum fee a node's transaction pool accepts: the protocol's minimum user command fee, 0.001 MINA. Pool
+ * admission is not a ledger rule, so the ledger replay cannot see it. Measured on devnet: 100 nanomina is
+ * refused ("Insufficient fee"); the exact threshold is checked by spikes/s5-devnet-round.ts (fee cases).
+ */
+export const MIN_POOL_FEE = 1_000_000n;
+
+/**
  * A nonce precondition of the real transaction. It is checked in pre-flight against the real nonce, and the
  * ledger copy gets the same precondition moved to the mirror's nonce (see apply.ts). It must not be removed:
  * for a signed update of an account other than the fee payer, "nonce precondition + nonce increment" IS the
@@ -47,6 +54,20 @@ export function runPreflight(tx: ZkappCommandJson, accounts: Map<string, ChainAc
   const nonceFixups: NonceFixup[] = [];
 
   const feePayerKey = json.feePayer.body.publicKey;
+
+  // --- pool admission: a fee below the pool minimum is refused on submission, whatever the ledger would do
+  const fee = BigInt(json.feePayer.body.fee);
+  const feeOk = fee >= MIN_POOL_FEE;
+  checks.push({
+    kind: 'fee minimum',
+    accountUpdate: 'fee-payer',
+    account: { publicKey: feePayerKey, tokenId: DEFAULT_TOKEN_ID },
+    passed: feeOk,
+    expected: `>= ${MIN_POOL_FEE} nanomina`,
+    actual: `${fee} nanomina`,
+  });
+  if (!feeOk) failures.push({ accountUpdate: 'fee-payer', code: PREFLIGHT_CODES.FEE_BELOW_POOL_MINIMUM, origin: 'preflight' });
+
   const feePayerAcct = accounts.get(`${feePayerKey}:${DEFAULT_TOKEN_ID}`) as any;
   if (!feePayerAcct) {
     failures.push({ accountUpdate: 'fee-payer', code: PREFLIGHT_CODES.FEE_PAYER_NOT_FOUND, origin: 'preflight' });

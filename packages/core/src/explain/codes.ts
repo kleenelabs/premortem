@@ -52,6 +52,6 @@ export const EXTRA_CODES = [
 ] as const;
 
 /** Raised by premortem's own checks, not by the ledger. */
-export const PREFLIGHT_ONLY_CODES = ['Fee_payer_not_found'] as const;
+export const PREFLIGHT_ONLY_CODES = ['Fee_payer_not_found', 'Fee_below_pool_minimum'] as const;
 
 export const ALL_CODES: readonly string[] = [...PRD_CODES, ...EXTRA_CODES, ...PREFLIGHT_ONLY_CODES];

@@ -49,4 +49,5 @@ export const MEANINGS: Record<string, string> = {
   Zkapp_account_not_present: 'The update uses a proof, but there is no zkApp account at that address.',
   Zkapp_command_replay_check_failed: 'A signed account update has no replay protection: it must increment the nonce or use the full commitment.',
   Fee_payer_not_found: 'premortem\'s own check: the fee payer account does not exist on the selected network.',
+  Fee_below_pool_minimum: 'premortem\'s own check, not a ledger rule: the fee is below the minimum the node\'s transaction pool accepts, so the node refuses the transaction before it can reach a block.',
 };
