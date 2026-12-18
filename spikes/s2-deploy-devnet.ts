@@ -39,17 +39,16 @@ const zkappAddr = zkappKey.toPublicKey();
 log('deployer :', deployer.toBase58());
 log('zkApp    :', zkappAddr.toBase58());
 
-// Stage 1: fund deployer
-const has = async () => {
-  const r = await fetchAccount({ publicKey: deployer });
-  return r.account ? r.account : undefined;
-};
-let acct = await has().catch(() => undefined);
-if (!acct) {
-  log('requesting faucet funds for the deployer');
-  await Mina.faucet(deployer);
-  acct = await waitFor('deployer funded', has);
+// Stage 1: the deployer must already be funded (faucet or wallet transfer, done by hand).
+// A network error must never be read as "no account": fail loudly instead.
+const fetched = await fetchAccount({ publicKey: deployer });
+if (!fetched.account) {
+  throw new Error(
+    `deployer ${deployer.toBase58()} not found (${fetched.error?.statusText ?? 'no error text'}). ` +
+      'Fund it first; this script no longer calls the faucet.',
+  );
 }
+const acct = fetched.account;
 log('deployer balance (nanomina):', acct.balance.toString());
 
 // Stage 2: deploy

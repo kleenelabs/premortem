@@ -1,0 +1,343 @@
+{
+  "transfer-ok": {
+    "name": "transfer-ok",
+    "what": "send 1 MINA to a new account, creation fee paid",
+    "hash": "5Jv5VkyLhibzqVn63uDhJzzJTLBHTYUwpRS4PSd9HMupME79D4bX",
+    "predicted": {
+      "status": "success",
+      "codes": [],
+      "ms": 527
+    },
+    "actual": {
+      "kind": "success"
+    },
+    "verdictAgree": true,
+    "codesAgree": null
+  },
+  "transfer-no-creation-fee": {
+    "name": "transfer-no-creation-fee",
+    "what": "send 1 MINA to a new account, creation fee NOT paid",
+    "hash": "5JuXUDK6GxjcWd7CBpRpRdWkbMthSGTiPh3YiH4UuSyGz3uGxpGq",
+    "predicted": {
+      "status": "failed",
+      "codes": [
+        "Invalid_fee_excess"
+      ],
+      "ms": 32374
+    },
+    "actual": {
+      "kind": "failed",
+      "codes": [
+        "Invalid_fee_excess"
+      ]
+    },
+    "verdictAgree": true,
+    "codesAgree": true
+  },
+  "transfer-overdraft": {
+    "name": "transfer-overdraft",
+    "what": "send 1000 MINA from an account that holds about 47",
+    "hash": "5Jtzzb52wG2E9HznkLxUm66MZx88TXCHFKnn7pCJb37TF3kVy9eF",
+    "predicted": {
+      "status": "failed",
+      "codes": [
+        "Overflow"
+      ],
+      "ms": 111533
+    },
+    "actual": {
+      "kind": "failed",
+      "codes": [
+        "Overflow"
+      ]
+    },
+    "verdictAgree": true,
+    "codesAgree": true
+  },
+  "fund-zkapp": {
+    "name": "fund-zkapp",
+    "what": "send 2 MINA to the deployed zkApp (setup for the permission cases)",
+    "hash": "5JuhjbngCeTsK7Dvzctp2i998Nzuk5RevZGr3WG89zwLausgZziJ",
+    "predicted": {
+      "status": "success",
+      "codes": [],
+      "ms": 32240
+    },
+    "actual": {
+      "kind": "success"
+    },
+    "verdictAgree": true,
+    "codesAgree": null
+  },
+  "state-precondition-wrong": {
+    "name": "state-precondition-wrong",
+    "what": "edit zkApp state with an appState[0] precondition that does not hold",
+    "hash": "5JuwvR4FSh7JTdPjAzQ86zSjqe1pGqUcmh96RRbxB3zVribR7yaL",
+    "predicted": {
+      "status": "failed",
+      "codes": [
+        "Account_app_state_precondition_unsatisfied"
+      ],
+      "ms": 92029
+    },
+    "actual": {
+      "kind": "failed",
+      "codes": [
+        "Account_app_state_precondition_unsatisfied"
+      ]
+    },
+    "verdictAgree": true,
+    "codesAgree": true,
+    "note": "the chain spells this Account_app_state_0_precondition_unsatisfied (field 0); compared after canonicalCode()."
+  },
+  "zkapp-send-by-signature": {
+    "name": "zkapp-send-by-signature",
+    "what": "zkApp sends MINA with a signature, but its send permission requires a proof",
+    "hash": "5Jv9Bq5Q5cCTEixhfCNTk2trcMLmhbHSicrmTyKQuwCfcYe8GDNw",
+    "predicted": {
+      "status": "failed",
+      "codes": [
+        "Update_not_permitted_balance"
+      ],
+      "ms": 31063
+    },
+    "actual": {
+      "kind": "failed",
+      "codes": [
+        "Update_not_permitted_balance"
+      ]
+    },
+    "verdictAgree": true,
+    "codesAgree": true
+  },
+  "set-permissions-denied": {
+    "name": "set-permissions-denied",
+    "what": "change permissions of a zkApp whose setPermissions is impossible",
+    "hash": "5JuTBFRd9GahDioJtBW4hERFUqajBYykbpaqaJn2hNdBnFp9Ao5t",
+    "predicted": {
+      "status": "failed",
+      "codes": [
+        "Update_not_permitted_permissions"
+      ],
+      "ms": 636
+    },
+    "actual": {
+      "kind": "failed",
+      "codes": [
+        "Update_not_permitted_permissions"
+      ]
+    },
+    "verdictAgree": true,
+    "codesAgree": true
+  },
+  "proof-update-ok": {
+    "name": "proof-update-ok",
+    "what": "call MirrorTarget.update with a real proof",
+    "hash": "5Jue74k2BZKNqygRgSMrxrtW8m1qteKUUpFx1NQoVm7Czc6ip3jo",
+    "predicted": {
+      "status": "success",
+      "codes": [],
+      "ms": 61789
+    },
+    "actual": {
+      "kind": "success"
+    },
+    "verdictAgree": true,
+    "codesAgree": null,
+    "note": "proof is valid; premortem never verifies proofs"
+  },
+  "stale-nonce": {
+    "name": "stale-nonce",
+    "what": "fee payer nonce one lower than the account nonce",
+    "predicted": {
+      "status": "failed",
+      "codes": [
+        "Account_nonce_precondition_unsatisfied"
+      ],
+      "ms": 91905
+    },
+    "actual": {
+      "kind": "rejected",
+      "message": "Transaction failed with errors: - {\"statusCode\":200,\"statusText\":\"Couldn't send zkApp command: [\\\"Invalid_nonce\\\"]\"}"
+    },
+    "verdictAgree": true,
+    "codesAgree": null
+  },
+  "state-edit-signature-ok#attempt1": {
+    "name": "state-edit-signature-ok#attempt1",
+    "what": "edit zkApp state by signature (editState allows proof or signature)",
+    "hash": "5JtnZMzrEtfDaeowQ2fvjcnuDtZaAGaa9QDXi3wT6ag6XKcZ5AGZ",
+    "predicted": {
+      "status": "failed",
+      "codes": [
+        "Account_nonce_precondition_unsatisfied",
+        "Invalid_fee_excess"
+      ],
+      "ms": 476
+    },
+    "actual": {
+      "kind": "success"
+    },
+    "verdictAgree": false,
+    "codesAgree": null,
+    "note": "attempt 1, kept as it happened: the zkApp account may have been answered as \"not found\" by an unstable node (before the not-found confirmation was added). Not counted."
+  },
+  "proof-update-stale-state#attempt1": {
+    "name": "proof-update-stale-state#attempt1",
+    "what": "proof tx built before the state moved on (fee payer nonce is current)",
+    "hash": "5JuNknEHCUZ9hnuKXz1PzvoL3GYvLK5iTE7W9bgSL1N75Rzkca4M",
+    "predicted": {
+      "status": "failed",
+      "codes": [
+        "Account_app_state_precondition_unsatisfied",
+        "Invalid_fee_excess",
+        "Unexpected_verification_key_hash",
+        "Update_not_permitted_app_state"
+      ],
+      "ms": 51593
+    },
+    "actual": {
+      "kind": "failed",
+      "codes": [
+        "Account_app_state_0_precondition_unsatisfied"
+      ]
+    },
+    "verdictAgree": true,
+    "codesAgree": false,
+    "note": "attempt 1, kept as it happened: the zkApp account may have been answered as \"not found\" by an unstable node (before the not-found confirmation was added). Not counted."
+  },
+  "state-mover#attempt1": {
+    "name": "state-mover#attempt1",
+    "what": "setup: another transaction changes appState[0] to 99",
+    "hash": "5Jv4RSuBaaqMnPYiULduv81cJh74MXcPcFigQ9N1cjesZzjt94JX",
+    "predicted": {
+      "status": "success",
+      "codes": [],
+      "ms": 51726
+    },
+    "actual": {
+      "kind": "success"
+    },
+    "verdictAgree": true,
+    "codesAgree": null,
+    "note": "attempt 1, kept as it happened: the zkApp account may have been answered as \"not found\" by an unstable node (before the not-found confirmation was added). Not counted."
+  },
+  "state-edit-signature-ok": {
+    "name": "state-edit-signature-ok",
+    "what": "edit zkApp state by signature (editState allows proof or signature)",
+    "hash": "5JuHkbMfXSCS1syEAQeYGqkbq1v9EfYFNgNnsxfkTinp3LEPr29q",
+    "predicted": {
+      "status": "success",
+      "codes": [],
+      "ms": 32578
+    },
+    "actual": {
+      "kind": "success"
+    },
+    "verdictAgree": true,
+    "codesAgree": null
+  },
+  "state-mover": {
+    "name": "state-mover",
+    "what": "setup: another transaction changes appState[0] to 99",
+    "hash": "5JvQWa9F6wT4uFP8kVKNM5rjiD8upBmJE3Jd81bMJ7kQMDtUpsCE",
+    "predicted": {
+      "status": "success",
+      "codes": [],
+      "ms": 61916
+    },
+    "actual": {
+      "kind": "success"
+    },
+    "verdictAgree": true,
+    "codesAgree": null
+  },
+  "proof-update-stale-state": {
+    "name": "proof-update-stale-state",
+    "what": "proof tx built before the state moved on (fee payer nonce is current)",
+    "hash": "5JtVhM9aetwEkiarCoa1SHdLhtYaG3kTDVeKKBm2FwcGYuh2SS51",
+    "predicted": {
+      "status": "failed",
+      "codes": [
+        "Account_app_state_precondition_unsatisfied"
+      ],
+      "ms": 701
+    },
+    "actual": {
+      "kind": "failed",
+      "codes": [
+        "Account_app_state_precondition_unsatisfied"
+      ]
+    },
+    "verdictAgree": true,
+    "codesAgree": true
+  },
+  "fee-below-minimum#before-fee-check": {
+    "name": "fee-below-minimum#before-fee-check",
+    "what": "fee of 100 nanomina, below the pool minimum (a pool rule, not a ledger rule)",
+    "predicted": {
+      "status": "success",
+      "codes": [],
+      "ms": 32271
+    },
+    "actual": {
+      "kind": "rejected",
+      "message": "Transaction failed with errors: - {\"statusCode\":200,\"statusText\":\"Couldn't send zkApp command: Insufficient fee\"}"
+    },
+    "verdictAgree": false,
+    "codesAgree": null,
+    "note": "pool admission rule, outside the ledger | Recorded before premortem had the pool minimum fee check (predicted success). Kept as the finding that led to it; not counted."
+  },
+  "fee-below-minimum": {
+    "name": "fee-below-minimum",
+    "what": "fee of 100 nanomina, below the pool minimum (a pool rule, not a ledger rule)",
+    "predicted": {
+      "status": "failed",
+      "codes": [
+        "Fee_below_pool_minimum"
+      ],
+      "ms": 1821
+    },
+    "actual": {
+      "kind": "rejected",
+      "message": "Transaction failed with errors: - {\"statusCode\":200,\"statusText\":\"Couldn't send zkApp command: Insufficient fee\"}"
+    },
+    "verdictAgree": true,
+    "codesAgree": null,
+    "note": "pool admission rule, outside the ledger"
+  },
+  "fee-just-below-minimum": {
+    "name": "fee-just-below-minimum",
+    "what": "fee of 999999 nanomina, one nanomina below the assumed pool minimum",
+    "predicted": {
+      "status": "failed",
+      "codes": [
+        "Fee_below_pool_minimum"
+      ],
+      "ms": 337414
+    },
+    "actual": {
+      "kind": "rejected",
+      "message": "Transaction failed with errors: - {\"statusCode\":200,\"statusText\":\"Couldn't send zkApp command: Insufficient fee\"}"
+    },
+    "verdictAgree": true,
+    "codesAgree": null,
+    "note": "pool admission rule, outside the ledger"
+  },
+  "fee-at-minimum": {
+    "name": "fee-at-minimum",
+    "what": "fee of 1000000 nanomina, exactly at the assumed pool minimum",
+    "hash": "5JvA6nyKLH1TF51LiyTb7Q8qhf5mwEyGZyfLukEWtEy61LX1NwDE",
+    "predicted": {
+      "status": "success",
+      "codes": [],
+      "ms": 1752
+    },
+    "actual": {
+      "kind": "success"
+    },
+    "verdictAgree": true,
+    "codesAgree": null,
+    "note": "pool admission rule, outside the ledger"
+  }
+}
