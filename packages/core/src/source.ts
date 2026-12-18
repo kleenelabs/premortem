@@ -41,15 +41,39 @@ export async function withEndpoints<T>(endpoints: string[], what: string, fn: (u
   throw new PremortemError(`Could not ${what} (${errors.join(' | ')})`, 'network');
 }
 
-/** Live chain state through o1js' GraphQL helpers. Tries the configured endpoints in order. */
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Live chain state through o1js' GraphQL helpers. Tries the configured endpoints in order.
+ *
+ * A public node that is struggling (restarting, behind a flapping proxy) can answer "account not found" for an account
+ * that exists. Read as the truth, that makes premortem say "fee payer not found" or "this account will be created" about
+ * a healthy transaction. So a "not found" answer is only believed after `notFoundChecks` identical answers in a row;
+ * any answer that does return the account wins. Errors are not retried here: they stay errors.
+ */
 export class GraphqlSource implements StateSource {
-  constructor(private endpoints: string[], private timeoutMs = 20_000) {}
+  constructor(
+    private endpoints: string[],
+    private timeoutMs = 20_000,
+    private notFoundChecks = 3,
+    private recheckDelayMs = 500
+  ) {}
 
   describe() {
     return this.endpoints.join(', ');
   }
 
   async getAccount(publicKey: string, tokenId: string): Promise<ChainAccount | undefined> {
+    for (let i = 0; i < this.notFoundChecks; i++) {
+      const account = await this.fetchOnce(publicKey, tokenId);
+      if (account) return account;
+      if (i < this.notFoundChecks - 1) await sleep(this.recheckDelayMs);
+    }
+    return undefined;
+  }
+
+  /** One round of asking the endpoints. `undefined` means the node said "not found". */
+  protected async fetchOnce(publicKey: string, tokenId: string): Promise<ChainAccount | undefined> {
     await initializeBindings();
     return withEndpoints(this.endpoints, `fetch account ${publicKey}`, async (url) => {
       const res: any = await fetchAccount(
